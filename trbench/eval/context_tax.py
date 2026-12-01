@@ -22,7 +22,7 @@ from trbench.config import load
 R = Path("results")
 CONFIG = "configs/gpu_llamacpp_cold.yaml"
 CONTENT = (1024, 2048, 4096)          # icerik uzunlugu, Ingilizce token
-WINDOW = 8192                          # karsilastirma icin baglam penceresi
+WINDOW = 8192                          # karsilastirma icin referans pencere (modellerin siniri degil)
 BUDGET_GB = 7.5                        # GPU 2'deki pay (agirlik + KV + ~0,8 GB ek yuk)
 
 # KV boyutu mimariden (HF config.json): katman, KV basi, bas boyutu. fp16 KV, K ve V.
@@ -107,8 +107,8 @@ def main() -> None:
             print(repo, name, ",".join(map(str, d)))
         return
     from trbench.eval.gpu_report import SHOW
-    print(f"| Model | Tax | TR tokens for {a.content:,} EN tokens of content | KV cache EN / TR (MB) | "
-          f"Content that fits {WINDOW:,} tokens (EN tokens) | Decode tok/s at EN / TR length | Change | "
+    print(f"| Model | Tax | TR tokens for {a.content:,} EN tokens of content | KV cache EN / TR, est. fp16 (MB) | "
+          f"Content that fits an {WINDOW:,}-token reference window (EN tokens) | Decode tok/s at EN / TR length | Change | "
           "Prefill EN / TR (s) |")
     print("|---|---|---|---|---|---|---|---|")
     for t in table(bench_rows(Path(a.file)), taxes(), a.content):

@@ -219,16 +219,21 @@ Median of 3 repeats per cell; the GPU is shared, and single repeats occasionally
 - Decoding with 4,096 tokens already in context is 7–10% slower (Gemma: 14%). Since Turkish needs
   1.1–2.2× more tokens for the same text, it reaches that point sooner.
 
-### 2d+. Context window tax (same content, EN vs TR length)
+### 2d+. Context window tax (matched token lengths, EN vs TR)
 
-The same text takes tax× more tokens in Turkish, so we measured each model at the English
-length E and the Turkish length E × tax (llama-bench, Q4_K_M, GPU, median of 3). Gemma-2-9B
+Turkish takes tax× more tokens for the same content, so we measured each model at the English
+length E and at E × tax, the length the same content would have in Turkish (llama-bench, Q4_K_M,
+GPU, median of 3). llama-bench fills the context with synthetic tokens, not real EN/TR text: these
+rows show what the extra length costs, not a run on parallel documents. Gemma-2-9B
 only at E = 1,024: longer Turkish contexts do not fit the 7.5 GB budget.
 Data: `results/gpu_context.jsonl`, table: `python -m trbench.eval.context_tax`.
 
-Content of 4,096 English tokens:
+Content of 4,096 English tokens. KV cache values are estimated from each model's config
+(fp16 K and V, layers × KV heads × head dim), not read from the GPU. The 8,192-token window is a
+common reference size for comparison, not the models' limit: Llama-3.1 and Qwen2.5 support far
+longer contexts, and the tax shrinks any window by the same factor.
 
-| Model | Tax | TR tokens | KV cache EN / TR (MB) | Content that fits an 8,192-token window (EN tokens) | Decode tok/s EN / TR | Change | Prefill EN / TR (s) |
+| Model | Tax | TR tokens | KV cache EN / TR, est. fp16 (MB) | Content that fits an 8,192-token reference window (EN tokens) | Decode tok/s EN / TR | Change | Prefill EN / TR (s) |
 |---|---|---|---|---|---|---|---|
 | Trendyol-7B | 1.10 | 4,489 | 512 / 561 | 7,475 | 34.9 / 34.8 | -0% | 5.8 / 6.5 |
 | Aya-Expanse-8B | 1.21 | 4,973 | 512 / 622 | 6,747 | 31.0 / 30.7 | -1% | 5.8 / 7.3 |
@@ -240,13 +245,14 @@ Content of 4,096 English tokens:
 At 1,024 English tokens the pattern is the same and smaller (decode -0% to -3%; Gemma-2-9B:
 26.4 / 25.9 tok/s, -2%, prefill 1.9 / 2.8 s).
 
-- **The window is the biggest cost.** An 8,192-token window holds 3,710 English tokens' worth of
+- **The window is the biggest cost.** An 8,192-token reference window holds 3,710 English tokens' worth of
   Turkish content with Mistral-7B and 7,475 with Trendyol-7B. Long-document and RAG prompts hit
   the limit tax× sooner.
 - **Prefill grows at least in proportion to the tax.** Mistral-7B reads the same content 2.5×
   slower in Turkish (14.3 vs 5.8 s), slightly more than its 2.21× token ratio, because attention
-  cost grows with length. This adds directly to time to first token.
-- **KV memory grows by the tax** (Mistral: 1.1 GB instead of 0.5 GB per 4K-token request), which
+  cost grows with length. This is llama-bench prefill time for a single request, not a measured
+  TTFT; in a server it is the main part of time to first token (served TTFT: sections 2c and 2e).
+- **KV memory grows by the tax** (Mistral, estimated fp16: 1.1 GB instead of 0.5 GB per 4K-token request), which
   means fewer concurrent requests on the same GPU.
 - **Per-token decode barely changes** (0–7%). The decode cost of Turkish is mostly in needing more
   tokens (section 2a), not in each token being slower.
@@ -527,8 +533,8 @@ seven models, and neither does a q8_0 or q4_0 KV cache; across fourteen models, 
 model size (4B Gemma-3 and Qwen3 beat several 8B models); and the remaining quality gap lies in the base model (small for Gemma-2-9B,
 large for Llama-3.1-8B and Mistral-7B), partly inflated by translated benchmarks.
 
-The same tax shrinks the context window: an 8,192-token window holds 3,710 to 7,475 English
-tokens' worth of Turkish content, and prefill for the same content takes up to 2.5× longer, while
+The same tax shrinks the context window: an 8,192-token reference window holds 3,710 to 7,475 English
+tokens' worth of Turkish content, and prefill at the matched Turkish length takes up to 2.5× longer, while
 per-token decode slows by only 0–7%.
 
 Data-quality notes found while inspecting failures: translationese in Belebele-TR,

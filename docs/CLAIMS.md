@@ -15,7 +15,7 @@ tested directly · *gap* = evidence missing or weaker than the wording.
 | T1 | The same content costs 0.64× to 2.21× the English tokens in Turkish, depending on the tokenizer | `tokenizer_tax.csv`, `tokenizer_langs.csv` · `trbench.tokenizer_tax.langs` · 93acff8 | FLORES+ (2,009 sentences, news/travel/wiki style); 17 tokenizers, 13 independent | observed |
 | T2 | 13 of 17 tokenizers are independent; Llama-3.1/Cosmos-TR, Qwen2.5/Qwen3, Phi-4-mini/gpt-oss, Ministral/Mistral-Nemo give identical counts | `tokenizer_counts.csv.gz` · `trbench.tokenizer_tax.distribution` · 0a570fd | — | observed |
 | T3 | In 11 of 13 tokenizers Turkish is cheaper than Finnish and Hungarian (TR / mean(FI, HU) 0.40–0.93); only Mistral-7B (1.10) and DeepSeek-V3 (1.06) are above 1 | same as T2 | Three agglutinative languages only | observed |
-| T4 | Vocabulary size does not explain the tax (Spearman −0.28, n = 13) | same as T2 | n = 13; no significance test | observed |
+| T4 | Vocabulary size does not explain the tax (Spearman −0.28, permutation p = 0.36; vs TR / mean(FI, HU) −0.16, p = 0.60; n = 13) | same as T2 · `trbench.tokenizer_tax.distribution` | n = 13; no correlation found, which does not prove there is none | observed |
 | T5 | The cost depends on how much Turkish the tokenizer saw in training | T3 + T4; Kumru (Turkish-focused) 0.64 | Training mixtures are not published for most tokenizers | interpreted |
 | T6 | The tax falls slightly with sentence length (Mistral-7B 2.35 → 2.08) | same as T2 | Cause (names, numbers in short sentences) not tested | observed, cause interpreted |
 | T7 | The result does not depend on one part of the corpus (dev vs devtest differ by ≤ 0.018) | same as T2 | Same corpus, same domains | observed |
@@ -32,7 +32,7 @@ tested directly · *gap* = evidence missing or weaker than the wording.
 | S5 | At equal token counts (300) the TR/EN TTFT difference disappears | `gpu_6d_mnbt.jsonl` · b7d3cd9 | One model, one length | observed |
 | S6 | Neither queueing, preemption nor the per-step prompt budget (2048) explains S4 | `gpu_6d.jsonl` (4f35790), `gpu_6d_mnbt.jsonl` (b7d3cd9) | Mechanism of S4 is therefore token count alone; not tested beyond 8 requests | observed |
 | S7 | With caches on, vLLM serves Turkish 33–41% faster than llama.cpp at 4 requests; at 8 requests Turkish loses that advantage | `gpu_vllm_upstream.jsonl` · d782e6e | Caches on (README 2b first table); different 4-bit formats (AWQ/GPTQ vs Q4_K_M), so not a pure engine comparison; eager mode | observed, scope narrow |
-| S8 | An 8,192-token window holds 3,710–7,475 English tokens' worth of Turkish; prefill up to 2.5× longer; decode 0–7% slower | `gpu_context.jsonl` · `trbench.eval.context_tax` · f79d584 | llama-bench, Q4_K_M, 3 repeats; Gemma-2-9B only at 1,024 | observed |
+| S8 | An 8,192-token reference window holds 3,710–7,475 English tokens' worth of Turkish; prefill up to 2.5× longer; decode 0–7% slower | `gpu_context.jsonl` · `trbench.eval.context_tax` · f79d584 | llama-bench, Q4_K_M, 3 repeats, synthetic tokens at matched lengths (not parallel text); prefill is single-request llama-bench time, not served TTFT; KV is estimated fp16; Gemma-2-9B only at 1,024 | observed |
 
 ## Quality
 

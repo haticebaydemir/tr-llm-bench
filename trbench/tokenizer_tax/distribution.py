@@ -56,6 +56,15 @@ def spearman(x: list[float], y: list[float]) -> float:
     return float(np.corrcoef(rx, ry)[0, 1])
 
 
+def perm_p(x: list[float], y: list[float], n: int = 10000, seed: int = 0) -> float:
+    """Iki yonlu permutasyon p degeri: |rho| en az gozlenen kadar buyuk olan karistirmalarin orani."""
+    obs = abs(spearman(x, y))
+    rng = np.random.default_rng(seed)
+    rx, ry = pd.Series(x).rank().to_numpy(), pd.Series(y).rank().to_numpy()
+    hits = sum(abs(np.corrcoef(rx, rng.permutation(ry))[0, 1]) >= obs - 1e-12 for _ in range(n))
+    return float((hits + 1) / (n + 1))
+
+
 def _ratio(tr: pd.Series, en: pd.Series) -> float | None:
     """Alt kume bossa None (orn. yalnizca dev cumleleri olan kucuk test verisi)."""
     return float(tr.sum() / en.sum()) if len(en) else None
@@ -96,6 +105,9 @@ def analyse(counts: pd.DataFrame, vocab: dict[str, int]) -> dict:
         "n_sent": len(length), "length_edges": edges, "rows": rows,
         "spearman_vocab_tax": spearman([r["vocab"] for r in v], [r["tax"] for r in v]),
         "spearman_vocab_tr_vs_fi_hu": spearman([r["vocab"] for r in v], [r["tr_vs_fi_hu"] for r in v]),
+        "p_vocab_tax": perm_p([r["vocab"] for r in v], [r["tax"] for r in v]),
+        "p_vocab_tr_vs_fi_hu": perm_p([r["vocab"] for r in v], [r["tr_vs_fi_hu"] for r in v]),
+        "n_vocab": len(v),
         "max_split_gap": max((abs(r["dev"] - r["devtest"]) for r in rows
                               if r["dev"] is not None and r["devtest"] is not None), default=None),
     }
@@ -122,9 +134,9 @@ def to_md(a: dict) -> str:
             "| Tokenizer | " + " | ".join(bins) + " |", "|---" * (len(bins) + 1) + "|"]
     for r in a["rows"]:
         out.append(f"| {r['tokenizer']} | " + " | ".join(f"{x:.2f}" for x in r["by_length"]) + " |")
-    out += ["", (f"Spearman(vocab, tax) = {a['spearman_vocab_tax']:+.2f}; "
+    out += ["", (f"Spearman(vocab, tax) = {a['spearman_vocab_tax']:+.2f} (permutation p = {a['p_vocab_tax']:.2f}); "
             f"Spearman(vocab, TR / mean(FI, HU)) = {a['spearman_vocab_tr_vs_fi_hu']:+.2f} "
-            f"(n = {a['n_independent']})."),
+            f"(p = {a['p_vocab_tr_vs_fi_hu']:.2f}; n = {a['n_vocab']}, two-sided, 10,000 permutations)."),
             f"Largest dev/devtest gap in the tax: {_fmt(a['max_split_gap'], 3)}."]
     return "\n".join(out)
 
