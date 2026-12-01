@@ -3,7 +3,7 @@
 Every claim the README, blog and paper make, with the experiment behind it, the result file, the
 command that rebuilds the number, the commit that holds the data, and the limit of the claim.
 A row without a result file in the repository is a claim the repository cannot yet support.
-Status as of commit `795e141` (26 November 2026).
+Status as of commit `c546148` (1 December 2026).
 
 **Status:** *observed* = measured in this setup · *interpreted* = consistent with the data, not
 tested directly · *gap* = evidence missing or weaker than the wording.
@@ -15,7 +15,7 @@ tested directly · *gap* = evidence missing or weaker than the wording.
 | T1 | The same content costs 0.64× to 2.21× the English tokens in Turkish, depending on the tokenizer | `tokenizer_tax.csv`, `tokenizer_langs.csv` · `trbench.tokenizer_tax.langs` · 93acff8 | FLORES+ (2,009 sentences, news/travel/wiki style); 17 tokenizers, 13 independent | observed |
 | T2 | 13 of 17 tokenizers are independent; Llama-3.1/Cosmos-TR, Qwen2.5/Qwen3, Phi-4-mini/gpt-oss, Ministral/Mistral-Nemo give identical counts | `tokenizer_counts.csv.gz` · `trbench.tokenizer_tax.distribution` · 0a570fd | — | observed |
 | T3 | In 11 of 13 tokenizers Turkish is cheaper than Finnish and Hungarian (TR / mean(FI, HU) 0.40–0.93); only Mistral-7B (1.10) and DeepSeek-V3 (1.06) are above 1 | same as T2 | Three agglutinative languages only | observed |
-| T4 | Vocabulary size does not explain the tax (Spearman −0.28, permutation p = 0.36; vs TR / mean(FI, HU) −0.16, p = 0.60; n = 13) | same as T2 · `trbench.tokenizer_tax.distribution` | n = 13; no correlation found, which does not prove there is none | observed |
+| T4 | No significant link between vocabulary size and the tax (Spearman −0.28, permutation p = 0.36; vs TR / mean(FI, HU) −0.16, p = 0.60; n = 13) | same as T2 · `trbench.tokenizer_tax.distribution` | n = 13; no correlation found, which does not prove there is none | observed |
 | T5 | The cost depends on how much Turkish the tokenizer saw in training | T3 + T4; Kumru (Turkish-focused) 0.64 | Training mixtures are not published for most tokenizers | interpreted |
 | T6 | The tax falls slightly with sentence length (Mistral-7B 2.35 → 2.08) | same as T2 | Cause (names, numbers in short sentences) not tested | observed, cause interpreted |
 | T7 | The result does not depend on one part of the corpus (dev vs devtest differ by ≤ 0.018) | same as T2 | Same corpus, same domains | observed |

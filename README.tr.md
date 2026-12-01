@@ -233,16 +233,21 @@ Her hücre 3 tekrarın medyanı. GPU paylaşımlı olduğu için tek tek tekrarl
 - Context'te zaten 4.096 token varken decode %7–10 daha yavaş (Gemma'da %14). Türkçe aynı metin için
   1,1–2,2 kat fazla token gerektirdiğinden bu noktaya daha erken ulaşıyor.
 
-### 2d+. Context window tax (aynı içerik, İngilizce ve Türkçe uzunlukta)
+### 2d+. Context window tax (eşlenmiş token uzunlukları, İngilizce ve Türkçe)
 
-Aynı metin Türkçede tax katı kadar fazla token tutuyor. Bu yüzden her modeli İngilizce uzunlukta (E) ve
-Türkçe uzunlukta (E × tax) ölçtük (llama-bench, Q4_K_M, GPU, 3 tekrarın medyanı). Gemma-2-9B yalnızca
+Aynı içerik Türkçede tax katı kadar fazla token tutuyor. Bu yüzden her modeli İngilizce uzunlukta (E) ve
+aynı içeriğin Türkçede tutacağı uzunlukta (E × tax) ölçtük (llama-bench, Q4_K_M, GPU, 3 tekrarın medyanı).
+llama-bench context'i gerçek İngilizce/Türkçe metinle değil sentetik token'larla dolduruyor: bu satırlar
+fazladan uzunluğun maliyetini gösteriyor, paralel dokümanlar üzerinde yapılmış bir ölçüm değil. Gemma-2-9B yalnızca
 E = 1.024'te ölçüldü: daha uzun Türkçe context'ler 7,5 GB'lık bütçeye sığmıyor.
 Veri: `results/gpu_context.jsonl`, tablo: `python -m trbench.eval.context_tax`.
 
-4.096 İngilizce token'lık içerik için:
+4.096 İngilizce token'lık içerik için. KV cache değerleri GPU'dan okunmadı, her modelin config'inden
+tahmin edildi (fp16 K ve V; katman × KV head × head boyutu). 8.192 token'lık window karşılaştırma için
+seçilmiş bir referans boyut, modellerin sınırı değil: Llama-3.1 ve Qwen2.5 çok daha uzun context
+destekliyor ve tax her window'u aynı oranda daraltıyor.
 
-| Model | Tax | TR token | KV cache EN / TR (MB) | 8.192 token'lık context window'a sığan içerik (EN token) | Decode tok/s EN / TR | Değişim | Prefill EN / TR (sn) |
+| Model | Tax | TR token | KV cache EN / TR, tahmini fp16 (MB) | 8.192 token'lık referans window'a sığan içerik (EN token) | Decode tok/s EN / TR | Değişim | Prefill EN / TR (sn) |
 |---|---|---|---|---|---|---|---|
 | Trendyol-7B | 1,10 | 4.489 | 512 / 561 | 7.475 | 34,9 / 34,8 | −%0 | 5,8 / 6,5 |
 | Aya-Expanse-8B | 1,21 | 4.973 | 512 / 622 | 6.747 | 31,0 / 30,7 | −%1 | 5,8 / 7,3 |
@@ -254,13 +259,14 @@ Veri: `results/gpu_context.jsonl`, tablo: `python -m trbench.eval.context_tax`.
 1.024 İngilizce token'da desen aynı, etkiler daha küçük (decode −%0 ile −%3 arası; Gemma-2-9B:
 26,4 / 25,9 tok/s, −%2, prefill 1,9 / 2,8 sn).
 
-- **En büyük maliyet context window'da.** 8.192 token'lık bir window, Mistral-7B ile ancak 3.710 İngilizce
+- **En büyük maliyet context window'da.** 8.192 token'lık referans bir window, Mistral-7B ile ancak 3.710 İngilizce
   token'a denk Türkçe içerik alabiliyor; Trendyol-7B ile bu sayı 7.475. Uzun doküman ve RAG prompt'ları
   sınıra tax katı kadar erken ulaşıyor.
 - **Prefill süresi en az tax oranında artıyor.** Mistral-7B aynı içeriği Türkçede 2,5 kat yavaş okuyor
   (14,3'e karşı 5,8 sn). Bu, 2,21'lik token oranından biraz fazla, çünkü attention maliyeti uzunlukla
-  birlikte büyüyor. Bu fark doğrudan TTFT'ye ekleniyor.
-- **KV cache belleği tax oranında büyüyor** (Mistral: 4K token'lık istek başına 0,5 GB yerine 1,1 GB).
+  birlikte büyüyor. Bu süre tek istekli llama-bench prefill süresi, ölçülmüş bir TTFT değil; bir
+  sunucuda TTFT'nin ana bileşeni bu (servis TTFT ölçümleri: 2c ve 2e bölümleri).
+- **KV cache belleği tax oranında büyüyor** (Mistral, tahmini fp16: 4K token'lık istek başına 0,5 GB yerine 1,1 GB).
   Bu, aynı GPU'da daha az eşzamanlı istek demek.
 - **Token başına decode hızı neredeyse değişmiyor** (%0–7). Türkçenin decode maliyeti büyük ölçüde daha
   fazla token gerektirmesinden geliyor (2a bölümü); token'ların tek tek yavaşlamasından değil.
@@ -548,8 +554,8 @@ değişiyor ve model boyutunu izlemiyor (4B Gemma-3 ve Qwen3, birkaç 8B modeli 
 farkı base model'den geliyor (Gemma-2-9B'de küçük, Llama-3.1-8B ve Mistral-7B'de büyük) ve çeviri
 benchmark'ları bu farkı kısmen büyütüyor.
 
-Aynı tax context window'u da daraltıyor: 8.192 token'lık bir window, 3.710 ile 7.475 İngilizce token'a denk
-Türkçe içerik alabiliyor ve aynı içeriğin prefill'i 2,5 kata kadar uzuyor; token başına decode ise
+Aynı tax context window'u da daraltıyor: 8.192 token'lık referans bir window, 3.710 ile 7.475 İngilizce token'a denk
+Türkçe içerik alabiliyor ve eşlenmiş Türkçe uzunlukta prefill 2,5 kata kadar uzuyor; token başına decode ise
 yalnızca %0–7 yavaşlıyor.
 
 Hataları incelerken ortaya çıkan veri kalitesi notları: Belebele-TR'de çeviri kokan dil (translationese),
