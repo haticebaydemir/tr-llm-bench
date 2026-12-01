@@ -99,3 +99,36 @@ def test_cache_prompt_changes_fp_only_when_set():
     old = cfg.fingerprint(m)
     assert cfg.model_copy(update={"cache_prompt": None}).fingerprint(m) == old
     assert cfg.model_copy(update={"cache_prompt": False}).fingerprint(m) != old
+
+
+def test_run_key_extra_fields_only_when_set():
+    from trbench.runner import run_key
+    base = {"engine": "vllm", "model": "m", "quant": "q", "lang": "tr", "concurrency": 8, "repeat": 0}
+    assert run_key({**base, "rate": 0.4}) != run_key({**base, "rate": 0.8})
+    assert run_key({**base, "doc_tokens": 1024}) != run_key(base)
+    assert len(run_key(base)) == 8
+
+
+def test_paired_prompts_same_content_order():
+    from trbench.runner import paired_prompts
+    items = [{"id": "b", "lang": "tr", "prompt": "B-tr"}, {"id": "a", "lang": "en", "prompt": "A-en"},
+             {"id": "a", "lang": "tr", "prompt": "A-tr"}, {"id": "b", "lang": "en", "prompt": "B-en"},
+             {"id": "c", "lang": "tr", "prompt": "only-tr"}]
+    assert paired_prompts(items, "tr", 3) == ["A-tr", "B-tr", "A-tr"]
+    assert paired_prompts(items, "en", 3) == ["A-en", "B-en", "A-en"]
+
+
+def test_doc_spans_non_overlapping_and_wrap():
+    from trbench.runner import doc_spans
+    spans = doc_spans([3, 4, 5, 2, 9, 1], 7, 4)
+    assert spans[:3] == [(0, 2), (2, 4), (4, 5)]
+    assert spans[3] == spans[0]
+    import pytest
+    with pytest.raises(ValueError):
+        doc_spans([1, 2], 100, 1)
+
+
+def test_doc_prompt_language_instruction():
+    from trbench.runner import doc_prompt
+    assert doc_prompt(["Bir.", "İki."], "tr").startswith("Aşağıdaki metni")
+    assert doc_prompt(["One.", "Two."], "en").endswith("One. Two.")

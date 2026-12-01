@@ -1,0 +1,24 @@
+# Faz 9a: baglam vergisi GERCEK paralel metinle (2d+ sentetik token'liydi). Ayni FLORES+ cumle araligi
+# EN ve TR'de; EN uzunlugu ~1.024 / ~4.096 token. Servis TTFT'si (llama-server, c = 1, onbellek kapali).
+# FLORES+ kapili: data/flores/flores_parallel.parquet sunucuya elle kopyalanir, repoya girmez.
+# Gemma-2-9B ayri config'te (buyuk KV). Sonuclar: results/gpu_9_realtext.jsonl
+engine: llamacpp
+port: 18020
+max_model_len: 9728          # Mistral-7B'de 4.096 EN token'lik icerik ~9.100 TR token
+max_tokens: 16               # olcum prefill + ilk token; uzun cevap gereksiz
+max_num_seqs: 1
+concurrency: [1]
+langs: [tr, en]
+repeats: 3
+warmup: 2
+min_requests: 8              # kosu basina 8 farkli dokuman
+cache_prompt: false
+doc_tokens: [1024, 4096]
+results: results/gpu_9_realtext.jsonl
+models:
+  - {name: trendyol-7b, quant: q4_k_m, params_b: 7.2, repo: /disk3/trbench/gguf/trendyol-7b, weights_gb_actual: 4.4, chat_template: configs/chat_templates/mistral_inst.jinja}
+  - {name: aya-expanse-8b, quant: q4_k_m, params_b: 8.0, repo: /disk3/trbench/gguf/aya-expanse-8b, weights_gb_actual: 5.1}
+  - {name: cosmos-tr-llama-8b, quant: q4_k_m, params_b: 8.0, repo: /disk3/trbench/gguf/cosmos-tr-llama-8b, weights_gb_actual: 4.9}
+  - {name: llama-3.1-8b, quant: q4_k_m, params_b: 8.0, repo: /disk3/trbench/gguf/llama-3.1-8b, weights_gb_actual: 4.9}
+  - {name: qwen2.5-7b, quant: q4_k_m, params_b: 7.6, repo: Qwen/Qwen2.5-7B-Instruct-GGUF, weights_gb_actual: 4.7, kv_kb_per_token: 56}
+  - {name: mistral-7b-v0.3, quant: q4_k_m, params_b: 7.2, repo: /disk3/trbench/gguf/mistral-7b-v0.3, weights_gb_actual: 4.4}

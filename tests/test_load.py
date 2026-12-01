@@ -1,4 +1,5 @@
 import asyncio
+import itertools
 import json
 
 import httpx
@@ -107,3 +108,33 @@ def test_payload_extra_fields_for_llamacpp_cache():
     from trbench.load.generator import payload
     assert "cache_prompt" not in payload("m", "p", 16)
     assert payload("m", "p", 16, {"cache_prompt": False})["cache_prompt"] is False
+
+
+def test_arrival_times_poisson_seeded():
+    from trbench.load.generator import arrival_times
+    a, b = arrival_times(200, 0.5, seed=3), arrival_times(200, 0.5, seed=3)
+    assert a == b and all(x < y for x, y in itertools.pairwise(a))
+    assert 1.5 < a[-1] / 200 < 2.6          # ortalama aralik ~ 1 / 0.5 = 2 s
+    assert arrival_times(5, 1.0, seed=1) != arrival_times(5, 1.0, seed=2)
+
+
+def test_open_loop_does_not_wait_for_previous_request():
+    import asyncio
+
+    import httpx
+
+    from trbench.load.generator import run_open_loop
+
+    async def slow(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(0.3)
+        body = ('data: {"choices":[{"delta":{"content":"x"}}]}\n\n'
+                'data: {"choices":[],"usage":{"completion_tokens":1,"prompt_tokens":3}}\n\ndata: [DONE]\n\n')
+        return httpx.Response(200, text=body)
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(slow)) as c:
+            return await run_open_loop(["p"] * 6, "http://x", "m", rate=50.0, max_tokens=1, client=c)
+
+    results, wall = asyncio.run(go())
+    assert all(r.ok for r in results)
+    assert wall < 0.3 * 6 / 2                 # kapali dongu c=1 olsaydi >= 1.8 s

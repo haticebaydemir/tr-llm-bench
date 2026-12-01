@@ -1,0 +1,24 @@
+from trbench.eval.phase9_report import openloop, openloop_md, realtext, realtext_md
+
+
+def _rt(model, d, lang, ttft, ptok):
+    return {"status": "ok", "model": model, "doc_tokens": d, "lang": lang, "ttft_p50_ms": ttft,
+            "prompt_tokens_mean": ptok, "errors": 0}
+
+
+def test_realtext_ratios_use_medians():
+    rs = [_rt("m", 1024, "en", t, 1030) for t in (100, 110, 900)] + \
+         [_rt("m", 1024, "tr", t, 2270) for t in (200, 220, 230)]
+    (r,) = realtext(rs)
+    assert r["ttft_en_ms"] == 110 and r["ttft_tr_ms"] == 220 and r["ttft_ratio"] == 2.0
+    assert round(r["token_ratio"], 2) == 2.20 and r["repeats"] == 3
+    assert "| m | 1,024 |" in realtext_md([r])
+
+
+def test_openloop_needs_both_languages():
+    base = {"status": "ok", "model": "m", "rate": 0.4, "ttft_p50_ms": 500.0, "ttft_p95_ms": 900.0,
+            "latency_p50_s": 9.0, "queue_waiting_max": 2, "errors": 0}
+    assert openloop([{**base, "lang": "tr"}]) == []
+    (r,) = openloop([{**base, "lang": "tr", "ttft_p50_ms": 800.0}, {**base, "lang": "en"}])
+    assert r["ttft_ratio"] == 1.6 and r["queue_max_tr"] == 2
+    assert "0.4" in openloop_md([r])

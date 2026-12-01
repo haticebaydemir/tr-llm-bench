@@ -66,6 +66,13 @@ class Phase3(BaseModel):
     prompt_tokens: int | None = Field(default=None, ge=16)   # TR ve EN prompt'lari ayni token sayisina kes
     # Faz 7m: llama-server istek basina prompt onbellegi; None = sunucu varsayilani (istekte alan yok)
     cache_prompt: bool | None = None
+    # Faz 9 (8d): acik dongu yuk. Verilirse esanlilik yerine bu varis hizlari (istek/s) taranir;
+    # TR ve EN ayni tohumla ayni varis takvimini alir. Esanlilik ust siniri max_num_seqs.
+    arrival_rates: list[float] | None = None
+    open_loop_requests: int = Field(default=48, ge=8)
+    # Faz 9: gercek paralel metinle baglam. Verilirse esanlilik yerine bu Ingilizce dokuman
+    # uzunluklari (token) taranir; Turkce dokuman ayni FLORES+ cumle araligidir. c = 1.
+    doc_tokens: list[int] | None = None
 
     @field_validator("port")
     @classmethod
@@ -94,6 +101,8 @@ class Phase3(BaseModel):
 
     @model_validator(mode="after")
     def fits_shared_gpu(self) -> Phase3:
+        if self.arrival_rates and self.doc_tokens:
+            raise ValueError("arrival_rates ve doc_tokens ayni config'te olamaz")
         if self.max_num_seqs < max(self.concurrency):
             raise ValueError("max_num_seqs en yuksek esanlilik degerinden kucuk olamaz")
         if self.engine == "vllm":
@@ -121,13 +130,28 @@ class Phase3(BaseModel):
              "eager": self.enforce_eager, "extra": self.extra_args}
         if self.queue_metrics:                   # /metrics sorgusu olcumu etkileyebilir; kapaliyken eski fp ayni
             d["queue_metrics"] = True
-        for k in ("warmup", "min_requests", "prompt_tokens", "cache_prompt"):     # yalnizca degistiyse: eski fp'ler ayni kalir
+        for k in ("warmup", "min_requests", "prompt_tokens", "cache_prompt", "arrival_rates",
+                  "open_loop_requests", "doc_tokens"):     # yalnizca degistiyse: eski fp'ler ayni kalir
             if getattr(self, k) != type(self).model_fields[k].default:
                 d[k] = getattr(self, k)
         return hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()[:12]
 
     def runs(self) -> list[dict]:
-        """Model x dil x esanlilik x tekrar. Model disarida: her model bir kez yuklenir."""
+        """Model x dil x esanlilik x tekrar. Model disarida: her model bir kez yuklenir.
+        arrival_rates / doc_tokens verilirse esanlilik yerine onlar taranir; TR ve EN her tekrarda
+        art arda kosar (zamana bagli kayma iki dili esit etkilesin)."""
+        if self.arrival_rates:
+            return [{"engine": self.engine, "model": m.name, "quant": m.quant, "repo": m.repo,
+                     "lang": lang, "concurrency": self.max_num_seqs, "rate": rate, "repeat": r,
+                     "n_requests": self.open_loop_requests, "fp": self.fingerprint(m)}
+                    for m in self.models
+                    for rate, r, lang in product(self.arrival_rates, range(self.repeats), self.langs)]
+        if self.doc_tokens:
+            return [{"engine": self.engine, "model": m.name, "quant": m.quant, "repo": m.repo,
+                     "lang": lang, "concurrency": 1, "doc_tokens": d, "repeat": r,
+                     "n_requests": self.min_requests, "fp": self.fingerprint(m)}
+                    for m in self.models
+                    for d, r, lang in product(self.doc_tokens, range(self.repeats), self.langs)]
         return [
             {"engine": self.engine, "model": m.name, "quant": m.quant, "repo": m.repo,
              "lang": lang, "concurrency": c, "repeat": r, "n_requests": max(self.min_requests, 4 * c),

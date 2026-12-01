@@ -144,6 +144,47 @@ async def run(prompts: list[str], url: str, model: str, concurrency: int,
     return list(results), wall
 
 
+def arrival_times(n: int, rate: float, seed: int = 0) -> list[float]:
+    """Poisson surec: n istegin baslangictan itibaren varis anlari (s). Ayni tohum -> ayni takvim,
+    boylece TR ve EN ayni anlarda istek alir; tek fark dil."""
+    import random
+
+    rng = random.Random(seed)
+    t, out = 0.0, []
+    for _ in range(n):
+        t += rng.expovariate(rate)
+        out.append(t)
+    return out
+
+
+async def run_open_loop(prompts: list[str], url: str, model: str, rate: float,
+                        max_tokens: int = 256, seed: int = 0, client: httpx.AsyncClient | None = None,
+                        queue: dict | None = None, extra: dict | None = None) -> tuple[list[Result], float]:
+    """Acik dongu: istekler onceki istegin bitmesini beklemeden, Poisson varis anlarinda gonderilir.
+    Sunucu yetisemezse kuyruk birikir; bu kapali dongude (sabit esanlilik) gorunmez."""
+    own = client is None
+    client = client or httpx.AsyncClient(timeout=httpx.Timeout(900.0))
+    times = arrival_times(len(prompts), rate, seed)
+    stop = asyncio.Event()
+    watcher = asyncio.create_task(watch_queue(client, url, stop)) if queue is not None else None
+    t0 = time.perf_counter()
+
+    async def at(delay: float, p: str) -> Result:
+        await asyncio.sleep(max(0.0, t0 + delay - time.perf_counter()))
+        return await one_request(client, url, payload(model, p, max_tokens, extra))
+
+    try:
+        results = await asyncio.gather(*(at(d, p) for d, p in zip(times, prompts)))
+    finally:
+        wall = time.perf_counter() - t0
+        stop.set()
+        if watcher:
+            queue.update(await watcher)
+        if own:
+            await client.aclose()
+    return list(results), wall
+
+
 def percentile(xs: list[float], q: float) -> float:
     """Dogrusal ara degerli yuzdelik (numpy 'linear' ile ayni)."""
     if not xs:

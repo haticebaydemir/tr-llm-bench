@@ -55,3 +55,27 @@ def test_runs_scale_requests_and_carry_engine():
     assert {r["engine"] for r in runs} == {"llamacpp"}
     assert {r["n_requests"] for r in runs if r["concurrency"] == 8} == {32}
     assert {r["n_requests"] for r in runs if r["concurrency"] == 1} == {16}
+
+
+def _cfg(**kw):
+    from trbench.config import Phase3
+    base = {"engine": "llamacpp", "port": 18010, "max_model_len": 1024, "max_tokens": 16, "max_num_seqs": 1,
+                "concurrency": [1], "langs": ["tr", "en"], "repeats": 2,
+                "models": [{"name": "m", "quant": "q4_k_m", "params_b": 7.0, "repo": "/x", "weights_gb_actual": 4.4}]}
+    return Phase3(**{**base, **kw})
+
+
+def test_runs_doc_tokens_interleave_languages():
+    runs = _cfg(doc_tokens=[1024, 4096]).runs()
+    assert [(r["doc_tokens"], r["repeat"], r["lang"]) for r in runs[:4]] == [
+        (1024, 0, "tr"), (1024, 0, "en"), (1024, 1, "tr"), (1024, 1, "en")]
+    assert all(r["concurrency"] == 1 for r in runs)
+
+
+def test_runs_arrival_rates_and_exclusive():
+    import pytest
+    runs = _cfg(max_num_seqs=8, arrival_rates=[0.2, 0.4], open_loop_requests=16).runs()
+    assert len(runs) == 2 * 2 * 2 and runs[0]["rate"] == 0.2 and runs[0]["n_requests"] == 16
+    with pytest.raises(ValueError):
+        _cfg(arrival_rates=[0.2], doc_tokens=[1024])
+    assert _cfg(doc_tokens=[1024]).fingerprint(_cfg().models[0]) != _cfg().fingerprint(_cfg().models[0])

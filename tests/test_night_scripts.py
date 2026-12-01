@@ -13,11 +13,13 @@ NIGHT = sorted(ROOT.glob("scripts/night_*.sh"))
 
 @pytest.mark.skipif(sys.platform == "win32" or shutil.which("bash") is None,
                     reason="bash script davranisi Linux CI'da test edilir")
-@pytest.mark.parametrize("script", ["night_llamacpp_cold.sh", "night_mnbt.sh", "night_6d.sh"])
+@pytest.mark.parametrize("script", ["night_llamacpp_cold.sh", "night_mnbt.sh", "night_6d.sh", "night_9.sh"])
 def test_failed_step_ends_with_error(tmp_path, script):
     (tmp_path / "scripts").mkdir()
     shutil.copy(ROOT / "scripts" / script, tmp_path / "scripts" / script)
     (tmp_path / "scripts" / "gpu_bench.sh").write_text("exit 1\n")          # her olcum adimi basarisiz
+    (tmp_path / "data" / "flores").mkdir(parents=True)
+    (tmp_path / "data" / "flores" / "flores_parallel.parquet").write_text("")
     r = subprocess.run(["bash", str(tmp_path / "scripts" / script)], capture_output=True, text=True, check=False)
     last = r.stdout.strip().splitlines()[-1]
     assert r.returncode == 1 and "HATA" in last and "HEPSI BITTI" not in r.stdout
@@ -31,13 +33,15 @@ def test_every_night_script_has_failure_flag():
 
 
 # Faz 7r: rapor komutu basarisiz olursa da HATA + kod 1. Sahte python N. cagrida kod 1 doner (0 = hic).
-REPORT_CALLS = {"night_llamacpp_cold.sh": 1, "night_llamacpp_cache.sh": 1, "night_mnbt.sh": 2}
+REPORT_CALLS = {"night_llamacpp_cold.sh": 1, "night_llamacpp_cache.sh": 1, "night_mnbt.sh": 2, "night_9.sh": 2}
 
 
 def _run_with_fake_python(tmp_path, script, fail_on_call):
     (tmp_path / "scripts").mkdir()
     shutil.copy(ROOT / "scripts" / script, tmp_path / "scripts" / script)
     (tmp_path / "scripts" / "gpu_bench.sh").write_text("exit 0\n")          # olcum adimlari basarili
+    (tmp_path / "data" / "flores").mkdir(parents=True)                       # night_9 on kosulu
+    (tmp_path / "data" / "flores" / "flores_parallel.parquet").write_text("")
     calls = tmp_path / "calls"
     fake = tmp_path / "fake_python"
     fake.write_text(f'#!/usr/bin/env bash\necho x >> "{calls}"\n'

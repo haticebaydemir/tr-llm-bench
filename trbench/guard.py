@@ -39,7 +39,10 @@ class GuardConfig:
     bench_gpu_max_total_mib: int = 17000
     # Oturum oncesi: GPU 2'de servisin normal yukunden fazlasi olmamali.
     preflight_bench_max_used_mib: int = 8000   # servisin olculen tepesi 7.03 GB
-    min_root_free_gb: float = 100.0
+    # Kok disk servisle ortak. Biz koke yazmiyoruz (HF, tmp, pip, vLLM/Triton/torch cache'leri
+    # /disk3'te, gpu_bench.sh). Kokte 1 Aralik'ta 78 GB bos vardi (doluluk bizden degil); bu esik
+    # baskasinin dolulugu yuzunden olcumu engellemesin, ama kok gercekten azalirsa yine durduralim.
+    min_root_free_gb: float = 50.0
     max_disk3_used_pct: float = 85.0
     # Korunan servisin saglik adresi: koda degil ortam degiskenine yazilir.
     service_url: str = field(default_factory=lambda: os.environ.get(

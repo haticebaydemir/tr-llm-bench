@@ -57,8 +57,9 @@ def test_bench_gpu_squeezing_service():
 
 
 def test_disk_limits():
-    v = check(snap(), snap(root_free_gb=90.0, disk3_used_pct=86.0), CFG)
+    v = check(snap(), snap(root_free_gb=40.0, disk3_used_pct=86.0), CFG)
     assert len(v) == 2
+    assert check(snap(), snap(root_free_gb=78.0), CFG) == []      # 1 Aralik durumu: olcume izin
 
 
 def test_service_down():

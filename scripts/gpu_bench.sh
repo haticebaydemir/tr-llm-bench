@@ -8,6 +8,11 @@ CFG=${1:?config}
 cd "$(dirname "$0")/.."                               # scriptin ait oldugu repo
 [ -f /disk3/trbench/env.local ] && source /disk3/trbench/env.local
 export HF_HOME=/disk3/trbench/hf TMPDIR=/disk3/trbench/tmp
+# Koke (/) hicbir sey yazilmasin: kok disk servisle ortak (guard min_root_free_gb)
+export XDG_CACHE_HOME=/disk3/trbench/cache PIP_CACHE_DIR=/disk3/trbench/cache/pip \
+  VLLM_CACHE_ROOT=/disk3/trbench/cache/vllm TRITON_CACHE_DIR=/disk3/trbench/cache/triton \
+  TORCHINDUCTOR_CACHE_DIR=/disk3/trbench/cache/inductor CUDA_CACHE_PATH=/disk3/trbench/cache/nv
+mkdir -p /disk3/trbench/cache
 PY=/disk3/trbench/venv/bin/python
 L=/disk3/trbench/logs; mkdir -p "$L"
 

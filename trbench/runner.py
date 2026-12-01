@@ -30,7 +30,7 @@ import httpx
 
 from trbench.config import ModelSpec, Phase3, load
 from trbench.load.generator import run as load_run
-from trbench.load.generator import summarize
+from trbench.load.generator import run_open_loop, summarize
 from trbench.provenance import experiment_id, file_sha256, provenance, require_clean, sha256_text
 
 ROOT = Path("/disk3/trbench")
@@ -42,12 +42,19 @@ LLAMA_CUDA = ROOT / "llama.cpp/build-cuda/bin/llama-server"
 EVAL = Path("data/eval/eval_set.jsonl")
 # exp: tam deney kimligi (ayar ozeti fp + eval seti + agirlik + engine surumu + kod surumu)
 KEY_FIELDS = ("engine", "model", "quant", "lang", "concurrency", "repeat", "fp", "exp")
+EXTRA_KEY_FIELDS = ("rate", "doc_tokens")   # yalnizca doluysa anahtara girer: eski anahtarlar aynen
+FLORES = Path("data/flores/flores_parallel.parquet")
+# Gercek metin baglam olcumu: ayni talimat, ayni FLORES+ cumle araligi, iki dil
+DOC_INSTRUCTION = {"en": "Summarize the following text in one sentence.",
+                   "tr": "Aşağıdaki metni tek cümleyle özetle."}
+DOC_COL = {"en": "eng_Latn", "tr": "tur_Latn"}
 
 
 # ---------- Saf yardimcilar (testli) ----------
 
 def run_key(row: dict) -> tuple:
-    return tuple(row.get(k, "vllm" if k == "engine" else None) for k in KEY_FIELDS)
+    base = tuple(row.get(k, "vllm" if k == "engine" else None) for k in KEY_FIELDS)
+    return base + tuple((k, row[k]) for k in EXTRA_KEY_FIELDS if row.get(k) is not None)
 
 
 def done_keys(path: Path) -> set[tuple]:
@@ -88,6 +95,53 @@ def matched_prompts(url: str, model: str, items: list[dict], lang: str, size: in
         d = httpx.post(f"{url}/detokenize", json={"model": model, "tokens": w}, timeout=60).json()
         out.append(d.get("prompt", d.get("content", "")))
     return out
+
+
+def paired_prompts(items: list[dict], lang: str, n: int) -> list[str]:
+    """Iki dilde de bulunan id'ler, id sirasiyla: TR ve EN listesinin i. elemani AYNI icerik."""
+    by = {(i["id"], i["lang"]): i["prompt"] for i in items}
+    ids = sorted({i["id"] for i in items if (i["id"], "tr") in by and (i["id"], "en") in by})
+    if not ids:
+        raise ValueError("eslesen TR/EN id yok")
+    return [by[(x, lang)] for x in itertools.islice(itertools.cycle(ids), n)]
+
+
+def doc_spans(counts: list[int], size: int, n: int) -> list[tuple[int, int]]:
+    """Ardisik cumlelerden, Ingilizce token toplami en az `size` olan ortusmeyen [bas, son) araliklari.
+    Korpus n araliga yetmezse basa sarar (deterministik)."""
+    spans, start, acc = [], 0, 0
+    for i, c in enumerate(counts):
+        acc += c
+        if acc >= size:
+            spans.append((start, i + 1))
+            start, acc = i + 1, 0
+    if not spans:
+        raise ValueError(f"{size} token'lik dokuman icin korpus cok kisa ({sum(counts)})")
+    return [spans[i % len(spans)] for i in range(n)]
+
+
+def doc_prompt(sentences: list[str], lang: str) -> str:
+    return DOC_INSTRUCTION[lang] + "\n\n" + " ".join(sentences)
+
+
+_EN_COUNTS: dict[tuple[str, str], list[int]] = {}
+
+
+def doc_prompts(url: str, model: str, lang: str, size: int, n: int) -> tuple[list[str], list[tuple[int, int]]]:
+    """Ingilizce cumleler engine'in tokenizer'iyla sayilir; Turkce dokuman AYNI cumle araligidir.
+    Metin yazilmaz (FLORES+ kapili), kayda yalnizca aralik ve token sayisi girer."""
+    import pandas as pd
+
+    df = pd.read_parquet(FLORES)
+    key = (url, model)
+    if key not in _EN_COUNTS:                    # model basina bir kez (~2.000 cumle)
+        _EN_COUNTS[key] = [len(httpx.post(f"{url}/tokenize", json={
+            "model": model, "prompt": t, "content": t, "add_special_tokens": False}, timeout=60).json()["tokens"])
+            for t in df[DOC_COL["en"]]]
+    counts = _EN_COUNTS[key]
+    spans = doc_spans(counts, size, n)
+    col = df[DOC_COL[lang]].tolist()
+    return [doc_prompt(col[a:b], lang) for a, b in spans], spans
 
 
 def served_name(m: ModelSpec) -> str:
@@ -274,15 +328,33 @@ def main() -> None:
             for r in todo:
                 if proc.poll() is not None:
                     raise SystemExit("[runner] engine durdu (guard?) -> runner da duruyor")
-                prompts = (matched_prompts(url, served_name(m), items, r["lang"], cfg.prompt_tokens,
-                                           r["n_requests"]) if cfg.prompt_tokens
-                           else prompts_for(items, r["lang"], r["n_requests"]))
+                spans = None
+                if r.get("doc_tokens"):
+                    prompts, spans = doc_prompts(url, served_name(m), r["lang"], r["doc_tokens"],
+                                                 r["n_requests"])
+                elif r.get("rate"):
+                    prompts = paired_prompts(items, r["lang"], r["n_requests"])
+                elif cfg.prompt_tokens:
+                    prompts = matched_prompts(url, served_name(m), items, r["lang"], cfg.prompt_tokens,
+                                              r["n_requests"])
+                else:
+                    prompts = prompts_for(items, r["lang"], r["n_requests"])
                 queue = {} if cfg.queue_metrics else None
+                extra = None if cfg.cache_prompt is None else {"cache_prompt": cfg.cache_prompt}
                 with PeakSampler() as ps:
-                    results, wall = asyncio.run(load_run(
-                        prompts, url, served_name(m), r["concurrency"], cfg.max_tokens, queue=queue,
-                        extra=None if cfg.cache_prompt is None else {"cache_prompt": cfg.cache_prompt}))
+                    if r.get("rate"):
+                        results, wall = asyncio.run(run_open_loop(
+                            prompts, url, served_name(m), r["rate"], cfg.max_tokens, seed=r["repeat"],
+                            queue=queue, extra=extra))
+                    else:
+                        results, wall = asyncio.run(load_run(
+                            prompts, url, served_name(m), r["concurrency"], cfg.max_tokens, queue=queue,
+                            extra=extra))
                 s = {**summarize(results, wall), **(queue or {})}
+                if spans is not None:            # FLORES+ kapili: model ciktisi (ozet) kayda girmez
+                    s.pop("sample_outputs", None)
+                    s["doc_spans"] = spans
+                    s["prompt_tokens_all"] = [x.prompt_tokens for x in results]
                 append(out, {**base, **r, "revision": rev, "status": "ok", **s,
                                  "gpu2_idle_mib": idle, "gpu2_peak_mib": ps.peak,
                                  "ts": datetime.now(timezone.utc).isoformat()})
