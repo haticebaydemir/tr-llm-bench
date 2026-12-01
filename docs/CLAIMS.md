@@ -19,7 +19,7 @@ tested directly · *gap* = evidence missing or weaker than the wording.
 | T5 | The cost depends on how much Turkish the tokenizer saw in training | T3 + T4; Kumru (Turkish-focused) 0.64 | Training mixtures are not published for most tokenizers | interpreted |
 | T6 | The tax falls slightly with sentence length (Mistral-7B 2.35 → 2.08) | same as T2 | Cause (names, numbers in short sentences) not tested | observed, cause interpreted |
 | T7 | The result does not depend on one part of the corpus (dev vs devtest differ by ≤ 0.018) | same as T2 | Same corpus, same domains | observed |
-| T8 | The same tokenizer file gives 1.10 / 1.12 / 1.22 for Trendyol depending on the library version | `tokenizer_trendyol.csv` · `trbench.tokenizer_tax.trendyol_versions` | transformers 4.57.3: fast 1.096, slow 1.121 (same revision 948c5c1). The 1.22 came from an older transformers version and is not reproduced in the file | observed for 1.10 / 1.12; 1.22 historical |
+| T8 | The same tokenizer file gives 1.09–1.10 (fast) and 1.12 (slow) for Trendyol across transformers 4.36–4.57 | `tokenizer_trendyol.csv` · `trbench.tokenizer_tax.trendyol_versions` · `scripts/trendyol_versions.bat` / `.sh` | Same revision 948c5c1; fast 1.090 up to 4.42, 1.096 from 4.44; slow 1.121 in all eight versions. The earlier 1.22 is not reproduced by any tested version, so its cause is unknown (not a library-version effect) | observed for 1.09–1.12; 1.22 unexplained, not used |
 
 ## Serving (V100, ~8 GB budget)
 

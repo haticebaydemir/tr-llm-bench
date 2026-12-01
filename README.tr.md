@@ -21,7 +21,7 @@ Aynı FLORES+ cümleleri her dilde farklı sayıda token'a bölünüyor.
 | Tokenizer (aynı tokenizer'ı kullanan modeller) | TR | FI | HU | DE | FR |
 |---|---|---|---|---|---|
 | Kumru-2B (Türkçe odaklı) | 0,64 | 1,49 | 1,69 | 1,48 | 1,52 |
-| Trendyol-7B | 1,10–1,22 ¹ | 1,95 | 1,94 | 1,56 | 1,58 |
+| Trendyol-7B | 1,09–1,12 ¹ | 1,95 | 1,94 | 1,56 | 1,58 |
 | Aya-Expanse-8B | 1,21 | 1,93 | 2,08 | 1,32 | 1,33 |
 | Gemma-3-12B | 1,36 | 1,66 | 1,67 | 1,32 | 1,40 |
 | Gemma-2-9B | 1,40 | 1,61 | 1,66 | 1,25 | 1,35 |
@@ -51,8 +51,9 @@ morfoloji değil, tokenizer'ın eğitim verisi olduğuna işaret ediyor: Türkç
 Türkçeyi İngilizceden bile *daha ucuz* hale getiriyor.
 
 ¹ *Tokenizer dosyaları aynı (repo Haziran 2024'ten beri değişmedi), kütüphaneler farklı:* transformers
-4.57.3'teki fast tokenizer 1,10, SentencePiece (slow) tokenizer 1,12 veriyor; daha eski bir transformers
-sürümüyle yapılan ilk ölçüm ise 1,22 vermişti. Eval prompt'larında, modeli 2. bölümde servis eden
+4.44–4.57'deki fast tokenizer 1,10 (4.36–4.42'de 1,09), SentencePiece (slow) tokenizer ise denenen her sürümde
+1,12 veriyor (4.36–4.57 arası sekiz sürüm). İlk ölçüm 1,22 vermişti; denenen hiçbir kütüphane sürümü bu
+değeri tekrarlamıyor, bu yüzden kütüphane etkisi değil, açıklanamamış eski bir değer olarak ele alınıyor. Eval prompt'larında, modeli 2. bölümde servis eden
 llama.cpp'nin tokenizer'ı 1,10, sunucudaki transformers ise aynı metin için 1,16 veriyor; bu yüzden servis
 sonuçlarında 1,10 kullanılıyor. Artık her tokenizer satırına repo commit'i, tokenizer sınıfı ve kütüphane
 sürümleri de kaydediliyor. Diğer bütün tokenizer'lar ölçümü birebir tekrarladı.

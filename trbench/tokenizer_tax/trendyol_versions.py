@@ -1,4 +1,4 @@
-"""Trendyol tokenizer vergisi neden 1.10 / 1.12 / 1.22? (CLAIMS.md T8)
+"""Trendyol tokenizer vergisi neden 1.09 / 1.10 / 1.12 (ve eski 1.22)? (CLAIMS.md T8)
 
   python -m trbench.tokenizer_tax.trendyol_versions
 

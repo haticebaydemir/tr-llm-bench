@@ -19,7 +19,7 @@ is not used because word lengths differ across languages.
 | Tokenizer (models sharing it) | TR | FI | HU | DE | FR |
 |---|---|---|---|---|---|
 | Kumru-2B (Turkish-focused) | 0.64 | 1.49 | 1.69 | 1.48 | 1.52 |
-| Trendyol-7B | 1.10–1.22 ¹ | 1.95 | 1.94 | 1.56 | 1.58 |
+| Trendyol-7B | 1.09–1.12 ¹ | 1.95 | 1.94 | 1.56 | 1.58 |
 | Aya-Expanse-8B | 1.21 | 1.93 | 2.08 | 1.32 | 1.33 |
 | Gemma-3-12B | 1.36 | 1.66 | 1.67 | 1.32 | 1.40 |
 | Gemma-2-9B | 1.40 | 1.61 | 1.66 | 1.25 | 1.35 |
@@ -47,8 +47,9 @@ This points to the tokenizer's training data rather than morphology alone: a Tur
 tokenizer (Kumru) makes Turkish *cheaper* than English.
 
 ¹ *Same tokenizer files (repo unchanged since June 2024), different libraries:* the fast tokenizer in
-transformers 4.57.3 gives 1.10, the SentencePiece (slow) tokenizer 1.12, and the earlier run with an
-older transformers gave 1.22. On the eval prompts, llama.cpp's tokenizer (which served the model in section 2)
+transformers 4.44–4.57 gives 1.10 (4.36–4.42: 1.09), the SentencePiece (slow) tokenizer 1.12 in every
+version tested (eight releases, 4.36–4.57). An earlier run gave 1.22; no tested library version reproduces it,
+so it is treated as an unexplained historical value, not a library effect. On the eval prompts, llama.cpp's tokenizer (which served the model in section 2)
 gives 1.10 while transformers on the server gives 1.16 for the same text, so serving numbers use 1.10. Every tokenizer row now records the repo commit, tokenizer class and
 library versions. All other tokenizers reproduced exactly.
 

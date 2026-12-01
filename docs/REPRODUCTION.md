@@ -40,4 +40,4 @@ in §2b *Cold cache*. The README numbers were already correct; only the script o
 - Raw model runs (GPU or CPU): need the same V100 and llama.cpp `b12470`.
 - Tokenizer counts from text: FLORES+ is gated and not redistributed; `tokenizer_counts.csv.gz` is the
   starting point. `python -m trbench.tokenizer_tax.fertility` rebuilds it for anyone with FLORES+ access.
-- The Trendyol 1.22 value (older transformers version), see `docs/CLAIMS.md` T8.
+- The earlier Trendyol 1.22 value: no transformers version from 4.36 to 4.57 reproduces it, see `docs/CLAIMS.md` T8.
