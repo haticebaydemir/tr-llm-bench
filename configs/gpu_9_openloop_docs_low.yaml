@@ -1,0 +1,22 @@
+# Faz 9c-2: 9c ile ayni kurulum, dusuk varis hizlari. 9c'de TR 0,2 istek/s'de zaten cokmustu (preemption
+# ~105 / kosu, TTFT 4-6 dk); EN 0,2'de rahat, 0,4'te kuyrukta. Burada TR'nin kirilma noktasi araniyor.
+# Sure siniri icin 32 istek, 3 tekrar (9c: 48 istek, 5 tekrar). Sonuclar ayni dosyaya.
+engine: vllm
+port: 18001
+gpu_memory_utilization: 0.20
+enforce_eager: true
+extra_args: [--max-num-batched-tokens, "2048", --quantization, gptq, --no-enable-prefix-caching]
+max_model_len: 3072
+max_tokens: 256
+max_num_seqs: 8
+concurrency: [8]
+langs: [tr, en]
+repeats: 3
+warmup: 4
+queue_metrics: true
+arrival_rates: [0.05, 0.1, 0.15]
+open_loop_requests: 32
+doc_tokens: [1024]
+results: results/gpu_9_openloop.jsonl
+models:
+  - {name: mistral-7b-v0.3, quant: gptq-int4, params_b: 7.2, repo: RedHatAI/Mistral-7B-Instruct-v0.3-GPTQ-4bit, weights_gb_actual: 4.2}
