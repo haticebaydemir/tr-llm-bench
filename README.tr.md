@@ -274,6 +274,44 @@ destekliyor ve tax her window'u aynı oranda daraltıyor.
 - Cosmos-TR-Llama-8B ve Llama-3.1-8B birebir aynı sonuçları veriyor: mimari, tokenizer ve dosya boyutu
   aynı olduğu için yapılan iş de aynı.
 
+### 2d++. Gerçek paralel metinde context vergisi, servis TTFT'si
+
+2d+ sentetik token ve tek istekli prefill süresi kullanıyordu. Burada aynı içerik gerçek metin: FLORES+
+devtest cümleleri, İngilizce taraf ~1.024 ya da ~4.096 token'a ulaşana kadar sırayla birleştirildi (engine'in
+kendi tokenizer'ı); Türkçe prompt **aynı cümle aralığı**. Her prompt tek cümlelik özet istiyor; llama-server'da
+**servis TTFT'si** ölçüldü (Q4_K_M, tek tek istek, prompt cache kapalı, koşu başına 8 farklı doküman,
+16 çıktı token'ı, 3 tekrarın medyanı). Gemma-2-9B yalnızca 1.024'te (bellek bütçesi).
+Veri: `results/gpu_9_realtext.jsonl` (yalnızca cümle aralıkları ve token sayıları; FLORES+ metni ve model
+çıktısı kaydedilmiyor), tablo: `python -m trbench.eval.phase9_report realtext`.
+
+| Model | EN içerik | Prompt token EN / TR | Token oranı | TTFT EN / TR (ms) | TTFT oranı |
+|---|---|---|---|---|---|
+| Trendyol-7B | ~1K | 1.057 / 1.152 | 1,09 | 1.597 / 1.950 | 1,22 |
+| Trendyol-7B | ~4K | 4.133 / 4.610 | 1,12 | 6.380 / 7.156 | 1,12 |
+| Aya-Expanse-8B | ~1K | 1.050 / 1.226 | 1,17 | 1.586 / 1.960 | 1,24 |
+| Aya-Expanse-8B | ~4K | 4.124 / 4.963 | 1,20 | 6.352 / 7.683 | 1,21 |
+| Cosmos-TR-Llama-8B | ~1K | 1.052 / 1.413 | 1,34 | 2.017 / 2.152 | 1,07 ¹ |
+| Cosmos-TR-Llama-8B | ~4K | 4.126 / 5.702 | 1,38 | 6.332 / 9.121 | 1,44 |
+| Llama-3.1-8B | ~1K | 1.077 / 1.438 | 1,34 | 1.636 / 2.160 | 1,32 |
+| Llama-3.1-8B | ~4K | 4.151 / 5.727 | 1,38 | 6.323 / 9.171 | 1,45 |
+| Gemma-2-9B | ~1K | 1.060 / 1.434 | 1,35 | 2.548 / 3.443 | 1,35 |
+| Qwen2.5-7B | ~1K | 1.084 / 1.664 | 1,54 | 1.509 / 2.441 | 1,62 |
+| Qwen2.5-7B | ~4K | 4.144 / 6.620 | 1,60 | 5.829 / 9.766 | 1,68 |
+| Mistral-7B-v0.3 | ~1K | 1.058 / 2.198 | 2,08 | 1.597 / 3.507 | 2,20 |
+| Mistral-7B-v0.3 | ~4K | 4.131 / 9.036 | 2,19 | 6.434 / 15.836 | 2,46 |
+
+¹ Üç İngilizce tekrardan biri bozuldu (1.571 ve 2.017 ms'ye karşı 2.882 ms; GPU paylaşımlı); Türkçe tekrarlar
+%3 içinde tutarlı. Her dilin en hızlı tekrarıyla oran 1,35, token oranıyla uyumlu. Hiçbir koşuda hata yok
+(0 / 624 istek).
+
+- **Gerçek metindeki token oranı FLORES tokenizer vergisiyle örtüşüyor** (bölüm 1): Mistral 2,08–2,19 (vergi
+  2,21), Qwen 1,54–1,60 (1,62), Llama 1,34–1,38 (1,40), Trendyol 1,09–1,12 (1,10, bkz. T8).
+- **Servis TTFT'si token oranını izliyor, ~4K'da daha hızlı büyüyor.** Aynı içerik, Mistral-7B: Türkçe 15,8 s,
+  İngilizce 6,4 s (2,46×, token oranı 2,19). Bu, 2d+'yı sentetik token ve llama-bench prefill'i yerine gerçek
+  metin ve servis TTFT'siyle doğruluyor.
+- **Açıklanamayan:** Trendyol-7B ~1K'da token oranı 1,09 iken TTFT oranı 1,22; üç tekrarda da aynı. ~4K'da
+  ikisi örtüşüyor (1,12). Bir açıklamamız yok, ~1K değerini kullanmıyoruz.
+
 ### 2e. Paylaşımsız bir GPU'da yapılan önceki koşu (tarihsel)
 
 Qwen2.5-7B-Instruct, vLLM, tek bir V100 32 GB, istek başına 256 çıktı token'ı, 3 tekrarın medyanı.

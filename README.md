@@ -260,6 +260,44 @@ At 1,024 English tokens the pattern is the same and smaller (decode -0% to -3%; 
 - Cosmos-TR-Llama-8B and Llama-3.1-8B give identical numbers: same architecture, tokenizer and
   file size, so the same work.
 
+### 2d++. Context tax on real parallel text, served TTFT
+
+2d+ used synthetic tokens and single-request prefill time. Here the same content is real text: FLORES+
+devtest sentences joined in order until the English side reaches ~1,024 or ~4,096 tokens (engine's own
+tokenizer); the Turkish prompt is the **same sentence range**. Each prompt asks for a one-sentence summary;
+we measure **served TTFT** on llama-server (Q4_K_M, one request at a time, prompt cache off, 8 different
+documents per run, 16 output tokens, median of 3 repeats). Gemma-2-9B only at 1,024 (memory budget).
+Data: `results/gpu_9_realtext.jsonl` (spans and token counts only; no FLORES+ text or model output is
+stored), table: `python -m trbench.eval.phase9_report realtext`.
+
+| Model | EN content | Prompt tokens EN / TR | Token ratio | TTFT EN / TR (ms) | TTFT ratio |
+|---|---|---|---|---|---|
+| Trendyol-7B | ~1K | 1,057 / 1,152 | 1.09 | 1,597 / 1,950 | 1.22 |
+| Trendyol-7B | ~4K | 4,133 / 4,610 | 1.12 | 6,380 / 7,156 | 1.12 |
+| Aya-Expanse-8B | ~1K | 1,050 / 1,226 | 1.17 | 1,586 / 1,960 | 1.24 |
+| Aya-Expanse-8B | ~4K | 4,124 / 4,963 | 1.20 | 6,352 / 7,683 | 1.21 |
+| Cosmos-TR-Llama-8B | ~1K | 1,052 / 1,413 | 1.34 | 2,017 / 2,152 | 1.07 ¹ |
+| Cosmos-TR-Llama-8B | ~4K | 4,126 / 5,702 | 1.38 | 6,332 / 9,121 | 1.44 |
+| Llama-3.1-8B | ~1K | 1,077 / 1,438 | 1.34 | 1,636 / 2,160 | 1.32 |
+| Llama-3.1-8B | ~4K | 4,151 / 5,727 | 1.38 | 6,323 / 9,171 | 1.45 |
+| Gemma-2-9B | ~1K | 1,060 / 1,434 | 1.35 | 2,548 / 3,443 | 1.35 |
+| Qwen2.5-7B | ~1K | 1,084 / 1,664 | 1.54 | 1,509 / 2,441 | 1.62 |
+| Qwen2.5-7B | ~4K | 4,144 / 6,620 | 1.60 | 5,829 / 9,766 | 1.68 |
+| Mistral-7B-v0.3 | ~1K | 1,058 / 2,198 | 2.08 | 1,597 / 3,507 | 2.20 |
+| Mistral-7B-v0.3 | ~4K | 4,131 / 9,036 | 2.19 | 6,434 / 15,836 | 2.46 |
+
+¹ One of the three English repeats was disturbed (2,882 ms against 1,571 and 2,017 ms; the GPU is shared);
+the Turkish repeats agree within 3%. With the fastest repeat per language the ratio is 1.35, in line with the
+token ratio. No error in any run (0 / 624 requests).
+
+- **The token ratio on real text matches the FLORES tokenizer tax** (section 1): Mistral 2.08–2.19 (tax
+  2.21), Qwen 1.54–1.60 (1.62), Llama 1.34–1.38 (1.40), Trendyol 1.09–1.12 (1.10, see T8).
+- **Served TTFT follows the token ratio, and at ~4K it grows faster.** Same content, Mistral-7B: 15.8 s in
+  Turkish against 6.4 s in English (2.46×, token ratio 2.19). This confirms 2d+ with real text and served
+  TTFT instead of synthetic tokens and llama-bench prefill.
+- **Unexplained:** Trendyol-7B at ~1K has a TTFT ratio of 1.22 for a token ratio of 1.09, stable over all
+  three repeats; at ~4K the two agree (1.12). We have no explanation and do not use the ~1K value.
+
 ### 2e. Earlier run on an exclusive GPU (historical)
 
 Qwen2.5-7B-Instruct, vLLM, one V100 32 GB, 256 output tokens per request, median of 3 repeats.
