@@ -35,3 +35,5 @@ data/flores/
 !results/cpu_speed.jsonl
 !results/tokenizer_trendyol.csv
 repro/
+!results/gpu_9_realtext.jsonl
+!results/gpu_9_openloop.jsonl

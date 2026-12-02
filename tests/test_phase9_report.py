@@ -22,3 +22,12 @@ def test_openloop_needs_both_languages():
     (r,) = openloop([{**base, "lang": "tr", "ttft_p50_ms": 800.0}, {**base, "lang": "en"}])
     assert r["ttft_ratio"] == 1.6 and r["queue_max_tr"] == 2
     assert "0.4" in openloop_md([r])
+
+
+def test_openloop_separates_doc_runs_from_short_prompts():
+    base = {"status": "ok", "model": "m", "rate": 0.4, "ttft_p50_ms": 500.0, "ttft_p95_ms": 900.0,
+            "latency_p50_s": 9.0, "queue_waiting_max": 2, "errors": 0}
+    rs = [{**base, "lang": "tr"}, {**base, "lang": "en"},
+          {**base, "lang": "tr", "doc_tokens": 1024, "ttft_p50_ms": 2000.0}, {**base, "lang": "en", "doc_tokens": 1024}]
+    t = openloop(rs)
+    assert len(t) == 2 and {r["prompt"] for r in t} == {"short", "doc 1024"}

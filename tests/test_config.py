@@ -77,5 +77,7 @@ def test_runs_arrival_rates_and_exclusive():
     runs = _cfg(max_num_seqs=8, arrival_rates=[0.2, 0.4], open_loop_requests=16).runs()
     assert len(runs) == 2 * 2 * 2 and runs[0]["rate"] == 0.2 and runs[0]["n_requests"] == 16
     with pytest.raises(ValueError):
-        _cfg(arrival_rates=[0.2], doc_tokens=[1024])
+        _cfg(arrival_rates=[0.2], doc_tokens=[1024, 4096])
+    both = _cfg(max_num_seqs=8, arrival_rates=[0.2], doc_tokens=[1024]).runs()
+    assert all(r["rate"] == 0.2 and r["doc_tokens"] == 1024 for r in both)
     assert _cfg(doc_tokens=[1024]).fingerprint(_cfg().models[0]) != _cfg().fingerprint(_cfg().models[0])

@@ -72,6 +72,7 @@ class Phase3(BaseModel):
     open_loop_requests: int = Field(default=48, ge=8)
     # Faz 9: gercek paralel metinle baglam. Verilirse esanlilik yerine bu Ingilizce dokuman
     # uzunluklari (token) taranir; Turkce dokuman ayni FLORES+ cumle araligidir. c = 1.
+    # arrival_rates ile birlikte (tek uzunluk): acik dongu, prompt'lar bu dokumanlar (9c).
     doc_tokens: list[int] | None = None
 
     @field_validator("port")
@@ -101,8 +102,8 @@ class Phase3(BaseModel):
 
     @model_validator(mode="after")
     def fits_shared_gpu(self) -> Phase3:
-        if self.arrival_rates and self.doc_tokens:
-            raise ValueError("arrival_rates ve doc_tokens ayni config'te olamaz")
+        if self.arrival_rates and self.doc_tokens and len(self.doc_tokens) != 1:
+            raise ValueError("acik dongude doc_tokens tek uzunluk olmali")
         if self.max_num_seqs < max(self.concurrency):
             raise ValueError("max_num_seqs en yuksek esanlilik degerinden kucuk olamaz")
         if self.engine == "vllm":
@@ -141,9 +142,10 @@ class Phase3(BaseModel):
         arrival_rates / doc_tokens verilirse esanlilik yerine onlar taranir; TR ve EN her tekrarda
         art arda kosar (zamana bagli kayma iki dili esit etkilesin)."""
         if self.arrival_rates:
+            doc = {"doc_tokens": self.doc_tokens[0]} if self.doc_tokens else {}
             return [{"engine": self.engine, "model": m.name, "quant": m.quant, "repo": m.repo,
                      "lang": lang, "concurrency": self.max_num_seqs, "rate": rate, "repeat": r,
-                     "n_requests": self.open_loop_requests, "fp": self.fingerprint(m)}
+                     "n_requests": self.open_loop_requests, "fp": self.fingerprint(m), **doc}
                     for m in self.models
                     for rate, r, lang in product(self.arrival_rates, range(self.repeats), self.langs)]
         if self.doc_tokens:

@@ -27,7 +27,8 @@ def _med(xs: list[float]) -> float:
 
 
 def realtext(rs: list[dict]) -> list[dict]:
-    """Model x EN uzunlugu: tekrarlarin medyani; TR / EN oranlari."""
+    """Model x EN uzunlugu: tekrarlarin medyani; TR / EN oranlari. Acik dongu satirlari (rate) haric."""
+    rs = [r for r in rs if not r.get("rate")]
     out = []
     for m, d in sorted({(r["model"], r["doc_tokens"]) for r in rs}):
         g = {lang: [r for r in rs if (r["model"], r["doc_tokens"], r["lang"]) == (m, d, lang)] for lang in ("tr", "en")}
@@ -42,13 +43,23 @@ def realtext(rs: list[dict]) -> list[dict]:
     return out
 
 
+def _prompt(r: dict) -> str:
+    return f"doc {r['doc_tokens']}" if r.get("doc_tokens") else "short"
+
+
 def openloop(rs: list[dict]) -> list[dict]:
+    """Model x prompt turu (kisa eval / FLORES+ dokuman) x varis hizi."""
     out = []
-    for m, rate in sorted({(r["model"], r["rate"]) for r in rs}):
-        g = {lang: [r for r in rs if (r["model"], r["rate"], r["lang"]) == (m, rate, lang)] for lang in ("tr", "en")}
+    for m, p, rate in sorted({(r["model"], _prompt(r), r["rate"]) for r in rs}):
+        g = {lang: [r for r in rs if (r["model"], _prompt(r), r["rate"], r["lang"]) == (m, p, rate, lang)]
+             for lang in ("tr", "en")}
         if not g["tr"] or not g["en"]:
             continue
-        row = {"model": m, "rate": rate, "repeats": min(len(g["tr"]), len(g["en"]))}
+        row = {"model": m, "prompt": p, "rate": rate, "repeats": min(len(g["tr"]), len(g["en"])),
+               # tekrar bazinda TR p95 > EN p95 kac kez (ayni tohum = ayni varis takvimi, eslesmis)
+               "tr_p95_higher": sum(t["ttft_p95_ms"] > e["ttft_p95_ms"]
+                                    for t, e in zip(sorted(g["tr"], key=lambda x: x.get("repeat", 0)),
+                                                    sorted(g["en"], key=lambda x: x.get("repeat", 0))))}
         for lang, v in g.items():
             row[f"ttft_p50_{lang}"] = _med([r["ttft_p50_ms"] for r in v])
             row[f"ttft_p95_{lang}"] = _med([r["ttft_p95_ms"] for r in v])
@@ -70,11 +81,12 @@ def realtext_md(t: list[dict]) -> str:
 
 
 def openloop_md(t: list[dict]) -> str:
-    lines = [("| Model | Arrivals (req/s) | TTFT p50 EN / TR (ms) | TTFT p95 EN / TR (ms) | TR / EN p50 | "
-             "Latency p50 EN / TR (s) | Max waiting EN / TR | Errors EN / TR |"),
-             "|---|---|---|---|---|---|---|---|"]
-    lines += [f"| {r['model']} | {r['rate']:.1f} | {r['ttft_p50_en']:,.0f} / {r['ttft_p50_tr']:,.0f} | "
+    lines = [("| Model | Prompt | Arrivals (req/s) | TTFT p50 EN / TR (ms) | TTFT p95 EN / TR (ms) | TR / EN p50 | "
+              "TR p95 > EN p95 | Latency p50 EN / TR (s) | Max waiting EN / TR | Errors EN / TR |"),
+             "|---|---|---|---|---|---|---|---|---|---|"]
+    lines += [f"| {r['model']} | {r['prompt']} | {r['rate']:.1f} | {r['ttft_p50_en']:,.0f} / {r['ttft_p50_tr']:,.0f} | "
               f"{r['ttft_p95_en']:,.0f} / {r['ttft_p95_tr']:,.0f} | {r['ttft_ratio']:.2f} | "
+              f"{r['tr_p95_higher']} / {r['repeats']} | "
               f"{r['lat_p50_en']:.1f} / {r['lat_p50_tr']:.1f} | {r['queue_max_en']:.0f} / {r['queue_max_tr']:.0f} | "
               f"{r['errors_en']} / {r['errors_tr']} |" for r in t]
     return "\n".join(lines)
