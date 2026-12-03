@@ -1,0 +1,18 @@
+# Kaggle 2xT4 (GPU 0, 16 GB, yalnizca bize ait): V100'deki 2a (gpu_llamacpp_cold.yaml) ile ayni olcum,
+# 3 model. Amac: TR/EN oranlarinin ikinci bir donanimda tekrari. GGUF'lar HF'den (sunucuda yerel
+# donusturulmustu; quant ayni, dosya farkli). Sonuclar ayri dosyada, V100 tablosuyla birlestirilmez.
+engine: llamacpp
+port: 18010
+max_model_len: 1536
+max_tokens: 256
+max_num_seqs: 8
+concurrency: [1, 4, 8]
+langs: [tr, en]
+repeats: 3
+warmup: 4
+cache_prompt: false
+results: results/kaggle_t4_llamacpp_cold.jsonl
+models:
+  - {name: qwen2.5-7b, quant: q4_k_m, params_b: 7.6, repo: Qwen/Qwen2.5-7B-Instruct-GGUF, weights_gb_actual: 4.7, kv_kb_per_token: 56}
+  - {name: llama-3.1-8b, quant: q4_k_m, params_b: 8.0, repo: bartowski/Meta-Llama-3.1-8B-Instruct-GGUF, weights_gb_actual: 4.9}
+  - {name: mistral-7b-v0.3, quant: q4_k_m, params_b: 7.2, repo: bartowski/Mistral-7B-Instruct-v0.3-GGUF, weights_gb_actual: 4.4}

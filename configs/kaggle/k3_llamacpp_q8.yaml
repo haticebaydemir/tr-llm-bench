@@ -1,0 +1,16 @@
+# Kaggle T4: V100'de 8 GB paya sigmayan Q8_0 servis (kapsam disi listesindeydi). k1 ile ayni ayarlar.
+engine: llamacpp
+port: 18011
+max_model_len: 1536
+max_tokens: 256
+max_num_seqs: 8
+concurrency: [1, 4, 8]
+langs: [tr, en]
+repeats: 3
+warmup: 4
+cache_prompt: false
+results: results/kaggle_t4_llamacpp_q8.jsonl
+models:
+  - {name: qwen2.5-7b, quant: q8_0, params_b: 7.6, repo: Qwen/Qwen2.5-7B-Instruct-GGUF, weights_gb_actual: 8.1, kv_kb_per_token: 56}
+  - {name: llama-3.1-8b, quant: q8_0, params_b: 8.0, repo: bartowski/Meta-Llama-3.1-8B-Instruct-GGUF, weights_gb_actual: 8.5}
+  - {name: mistral-7b-v0.3, quant: q8_0, params_b: 7.2, repo: bartowski/Mistral-7B-Instruct-v0.3-GGUF, weights_gb_actual: 7.7}

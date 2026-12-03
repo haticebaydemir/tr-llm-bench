@@ -1,0 +1,19 @@
+# Kaggle T4: V100'deki 2d++ (gpu_9_realtext.yaml) ile ayni olcum, 3 model. FLORES+ parquet Kaggle
+# dataset'inden kopyalanir (kapili, repoya girmez).
+engine: llamacpp
+port: 18020
+max_model_len: 9728
+max_tokens: 16
+max_num_seqs: 1
+concurrency: [1]
+langs: [tr, en]
+repeats: 3
+warmup: 2
+min_requests: 8
+cache_prompt: false
+doc_tokens: [1024, 4096]
+results: results/kaggle_t4_realtext.jsonl
+models:
+  - {name: qwen2.5-7b, quant: q4_k_m, params_b: 7.6, repo: Qwen/Qwen2.5-7B-Instruct-GGUF, weights_gb_actual: 4.7, kv_kb_per_token: 56}
+  - {name: llama-3.1-8b, quant: q4_k_m, params_b: 8.0, repo: bartowski/Meta-Llama-3.1-8B-Instruct-GGUF, weights_gb_actual: 4.9}
+  - {name: mistral-7b-v0.3, quant: q4_k_m, params_b: 7.2, repo: bartowski/Mistral-7B-Instruct-v0.3-GGUF, weights_gb_actual: 4.4}

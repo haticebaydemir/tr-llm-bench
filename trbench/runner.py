@@ -21,6 +21,7 @@ import os
 import platform
 import re
 import subprocess
+import sys
 import threading
 import time
 from datetime import datetime, timezone
@@ -29,11 +30,11 @@ from pathlib import Path
 import httpx
 
 from trbench.config import ModelSpec, Phase3, load
+from trbench.host import GPUS, ROOT, SMI_INDEX  # varsayilan: sunucu (GPU 2, /disk3)
 from trbench.load.generator import run as load_run
 from trbench.load.generator import run_open_loop, summarize
 from trbench.provenance import experiment_id, file_sha256, provenance, require_clean, sha256_text
 
-ROOT = Path("/disk3/trbench")
 MODELS_DIR = ROOT / "models"
 LOGS = ROOT / "logs"
 # TRBENCH_VLLM: baska bir vLLM kurulumu (ör. upstream) icin
@@ -158,9 +159,11 @@ def append(path: Path, row: dict) -> None:
 
 def env_meta() -> dict:
     smi = subprocess.run(["nvidia-smi", "--query-gpu=name,driver_version",
-                          "--format=csv,noheader", "-i", "2"],
+                          "--format=csv,noheader", "-i", SMI_INDEX],
                          check=False, capture_output=True, text=True).stdout.strip()
-    ver = subprocess.run([str(VLLM.parent / "python"), "-c", "import vllm;print(vllm.__version__)"],
+    py = VLLM.parent / "python"
+    py = py if py.exists() else Path(sys.executable)        # pip ile sistem python'una kurulu vLLM (Kaggle)
+    ver = subprocess.run([str(py), "-c", "import vllm;print(vllm.__version__)"],
                          check=False, capture_output=True, text=True).stdout.strip()
     lcpp = subprocess.run([str(LLAMA_CUDA), "--version"], check=False,
                           capture_output=True, text=True)
@@ -173,7 +176,7 @@ def env_meta() -> dict:
 
 
 def gpu2_used_mib() -> int | None:
-    out = subprocess.run(["nvidia-smi", "-i", "2", "--query-gpu=memory.used",
+    out = subprocess.run(["nvidia-smi", "-i", SMI_INDEX, "--query-gpu=memory.used",
                           "--format=csv,noheader,nounits"],
                          check=False, capture_output=True, text=True).stdout.strip()
     return int(out) if out.isdigit() else None
@@ -218,7 +221,7 @@ def download(m: ModelSpec, engine: str) -> tuple[Path, str]:
 
 
 def start_vllm(cfg: Phase3, m: ModelSpec, path: Path) -> subprocess.Popen:
-    env = dict(os.environ, CUDA_DEVICE_ORDER="PCI_BUS_ID", CUDA_VISIBLE_DEVICES="2")
+    env = dict(os.environ, CUDA_DEVICE_ORDER="PCI_BUS_ID", CUDA_VISIBLE_DEVICES=GPUS)
     cmd = [str(VLLM), "serve", str(path), "--served-model-name", served_name(m),
            "--host", "127.0.0.1", "--port", str(cfg.port), "--dtype", "half",
            "--max-model-len", str(cfg.max_model_len),
@@ -242,7 +245,7 @@ def llamacpp_cmd(cfg: Phase3, m: ModelSpec, gguf: Path) -> list[str]:
 
 
 def start_llamacpp(cfg: Phase3, m: ModelSpec, gguf: Path) -> subprocess.Popen:
-    env = dict(os.environ, CUDA_DEVICE_ORDER="PCI_BUS_ID", CUDA_VISIBLE_DEVICES="2")
+    env = dict(os.environ, CUDA_DEVICE_ORDER="PCI_BUS_ID", CUDA_VISIBLE_DEVICES=GPUS)
     log = (LOGS / f"llamacpp_{served_name(m)}.log").open("w")
     return subprocess.Popen(llamacpp_cmd(cfg, m, gguf), env=env, stdout=log, stderr=subprocess.STDOUT)
 
@@ -314,6 +317,7 @@ def main() -> None:
         proc = (start_llamacpp if cfg.engine == "llamacpp" else start_vllm)(cfg, m, path)
         if not wait_healthy(proc, cfg.port):
             stop(proc)
+            free_disk(path)
             append(out, {**base, "revision": rev, "status": "engine_failed",
                              "lang": None, "concurrency": None, "repeat": None,
                              "error": f"log: {cfg.engine}_{served_name(m)}.log"})
@@ -365,6 +369,20 @@ def main() -> None:
                          if queue is not None else ""), flush=True)
         finally:
             stop(proc)
+            free_disk(path)
+
+
+def free_disk(path: Path) -> None:
+    """TRBENCH_DELETE_AFTER=1: model bitince agirliklari sil (Kaggle'in diski kucuk). Varsayilan: silme.
+    Yalnizca TRBENCH_ROOT altindaki indirilmis klasorler; yerel (sunucu) model yollarina dokunmaz."""
+    if os.environ.get("TRBENCH_DELETE_AFTER") != "1":
+        return
+    import shutil
+
+    target = path if path.is_dir() else path.parent
+    if ROOT.resolve() in target.resolve().parents:
+        shutil.rmtree(target, ignore_errors=True)
+        print(f"[runner] silindi: {target}", flush=True)
 
 
 if __name__ == "__main__":

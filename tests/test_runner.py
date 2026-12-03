@@ -132,3 +132,21 @@ def test_doc_prompt_language_instruction():
     from trbench.runner import doc_prompt
     assert doc_prompt(["Bir.", "İki."], "tr").startswith("Aşağıdaki metni")
     assert doc_prompt(["One.", "Two."], "en").endswith("One. Two.")
+
+
+def test_free_disk_only_when_asked_and_only_under_root(tmp_path, monkeypatch):
+    import trbench.runner as rn
+    monkeypatch.setattr(rn, "ROOT", tmp_path)
+    d = tmp_path / "gguf" / "repo"
+    d.mkdir(parents=True)
+    f = d / "m.gguf"
+    f.write_text("x")
+    rn.free_disk(f)
+    assert f.exists()                                     # degisken yok: silinmez
+    monkeypatch.setenv("TRBENCH_DELETE_AFTER", "1")
+    outside = tmp_path.parent / "outside_model"
+    outside.mkdir(exist_ok=True)
+    rn.free_disk(outside)
+    assert outside.exists()                               # ROOT disi: dokunulmaz
+    rn.free_disk(f)
+    assert not d.exists()

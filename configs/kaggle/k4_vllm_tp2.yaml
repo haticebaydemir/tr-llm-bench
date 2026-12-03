@@ -1,0 +1,20 @@
+# Kaggle 2xT4 (TRBENCH_GPUS=0,1, tensor parallel 2): V100'de sigmayan fp16 7B ve 14B AWQ servis,
+# yuksek esanlilik (16). vLLM ayni seri (0.18.x), prefix cache kapali. 14B fp16 burada da sigmaz (~28 GB agirlik).
+engine: vllm
+port: 18001
+gpu_memory_utilization: 0.90
+enforce_eager: false
+extra_args: [--tensor-parallel-size, "2", --no-enable-prefix-caching]
+max_model_len: 2048
+max_tokens: 256
+max_num_seqs: 16
+concurrency: [1, 4, 8, 16]
+langs: [tr, en]
+repeats: 3
+warmup: 4
+queue_metrics: true
+results: results/kaggle_t4x2_vllm.jsonl
+models:
+  - {name: qwen2.5-7b, quant: fp16, params_b: 7.6, repo: Qwen/Qwen2.5-7B-Instruct, weights_gb_actual: 15.2}
+  - {name: mistral-7b-v0.3, quant: fp16, params_b: 7.2, repo: mistralai/Mistral-7B-Instruct-v0.3, weights_gb_actual: 14.5}
+  - {name: qwen2.5-14b, quant: awq-int4, params_b: 14.8, repo: Qwen/Qwen2.5-14B-Instruct-AWQ, weights_gb_actual: 9.9}

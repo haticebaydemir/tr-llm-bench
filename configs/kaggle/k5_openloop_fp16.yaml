@@ -1,0 +1,21 @@
+# Kaggle 2xT4, istege bagli (sure kalirsa): 2f'nin acik dongu olcumu, buyuk KV yeriyle (fp16 Mistral TP2,
+# ~12 GB KV, V100'deki ~9.600 token'in ~10 kati). Soru: TR/EN kapasite farki KV yeri buyuyunce de suruyor mu?
+engine: vllm
+port: 18002
+gpu_memory_utilization: 0.90
+enforce_eager: false
+extra_args: [--tensor-parallel-size, "2", --no-enable-prefix-caching, --max-num-batched-tokens, "2048"]
+max_model_len: 3072
+max_tokens: 256
+max_num_seqs: 8
+concurrency: [8]
+langs: [tr, en]
+repeats: 2
+warmup: 4
+queue_metrics: true
+arrival_rates: [0.2, 0.4, 0.8, 1.2]
+open_loop_requests: 32
+doc_tokens: [1024]
+results: results/kaggle_t4x2_openloop.jsonl
+models:
+  - {name: mistral-7b-v0.3, quant: fp16, params_b: 7.2, repo: mistralai/Mistral-7B-Instruct-v0.3, weights_gb_actual: 14.5}

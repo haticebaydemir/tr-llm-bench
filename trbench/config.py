@@ -21,7 +21,7 @@ import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 GPU_GB = 32.0
-BYTES_PER_PARAM = {"fp16": 2.0, "gptq-int8": 1.0, "awq-int4": 0.5, "gptq-int4": 0.5, "q4_k_m": 0.6}
+BYTES_PER_PARAM = {"fp16": 2.0, "gptq-int8": 1.0, "awq-int4": 0.5, "gptq-int4": 0.5, "q4_k_m": 0.6, "q8_0": 1.07}
 # Engine'in butce DISINDA kullandigi bellek. vLLM: CUDA context + CUDA graph (16 Kasim: ~4 GB);
 # --enforce-eager graph'i kapatir. llama.cpp: CUDA context + hesap tamponlari.
 OVERHEAD_GB = {"vllm": 4.0, "vllm-eager": 1.5, "llamacpp": 1.0}
@@ -33,7 +33,7 @@ MIN_KV_GB = 0.5
 
 class ModelSpec(BaseModel):
     name: str
-    quant: Literal["fp16", "gptq-int8", "awq-int4", "gptq-int4", "q4_k_m"]
+    quant: Literal["fp16", "gptq-int8", "awq-int4", "gptq-int4", "q4_k_m", "q8_0"]
     params_b: float = Field(gt=0)
     repo: str                                  # HF repo ya da yerel GGUF klasoru
     weights_gb_actual: float | None = None     # biliniyorsa gercek boyut (gomme katmani dahil)
@@ -106,6 +106,9 @@ class Phase3(BaseModel):
             raise ValueError("acik dongude doc_tokens tek uzunluk olmali")
         if self.max_num_seqs < max(self.concurrency):
             raise ValueError("max_num_seqs en yuksek esanlilik degerinden kucuk olamaz")
+        from trbench.host import EXCLUSIVE
+        if EXCLUSIVE:        # GPU yalnizca bize ait (Kaggle): servis payi ve alarm kontrolleri yok
+            return self
         if self.engine == "vllm":
             u = self.gpu_memory_utilization
             if u is None or not 0 < u <= self.max_util():

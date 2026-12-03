@@ -72,3 +72,13 @@ def test_successful_reports_end_with_done(tmp_path, script):
     r, n = _run_with_fake_python(tmp_path, script, 0)
     assert r.returncode == 0 and "HEPSI BITTI" in r.stdout.strip().splitlines()[-1] and "HATA" not in r.stdout
     assert n == REPORT_CALLS[script]
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="bash yok")
+@pytest.mark.parametrize("py,last,code", [("true", "HEPSI BITTI", 0), ("false", "HATA", 1)])
+def test_kaggle_run_reports_failure(tmp_path, py, last, code):
+    r = subprocess.run(["bash", str(ROOT / "scripts" / "kaggle_run.sh"), "k1", "k4"], cwd=ROOT,
+                       env={**os.environ, "TRBENCH_PY": py, "TRBENCH_ROOT": str(tmp_path)},
+                       capture_output=True, text=True, check=False)
+    assert r.returncode == code
+    assert last in r.stdout.strip().splitlines()[-1]

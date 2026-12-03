@@ -15,7 +15,7 @@ import argparse
 import re
 from pathlib import Path
 
-ROOT = Path("/disk3/trbench")
+from trbench.host import ROOT
 
 
 def pick_files(files: list[str], quant: str) -> list[str]:

@@ -81,3 +81,14 @@ def test_runs_arrival_rates_and_exclusive():
     both = _cfg(max_num_seqs=8, arrival_rates=[0.2], doc_tokens=[1024]).runs()
     assert all(r["rate"] == 0.2 and r["doc_tokens"] == 1024 for r in both)
     assert _cfg(doc_tokens=[1024]).fingerprint(_cfg().models[0]) != _cfg().fingerprint(_cfg().models[0])
+
+
+def test_exclusive_host_skips_shared_gpu_budget(monkeypatch):
+    import pytest
+
+    import trbench.host
+    from trbench.config import load
+    with pytest.raises(ValueError):                       # sunucu: 8 GB paya sigmaz
+        load("configs/kaggle/k4_vllm_tp2.yaml")
+    monkeypatch.setattr(trbench.host, "EXCLUSIVE", True)  # Kaggle: GPU yalnizca bize ait
+    assert len(load("configs/kaggle/k4_vllm_tp2.yaml").runs()) == 72
