@@ -349,7 +349,8 @@ geliyor (Poisson), sunucu yetişsin ya da yetişmesin; **Türkçe ve İngilizce 
 Veri: `results/gpu_9_openloop.jsonl`, tablo: `python -m trbench.eval.phase9_report openloop`.
 
 **Gerçek dokümanlar** (2d++'taki ~1K'lık FLORES+ dokümanları; prompt ≈ 1.055 EN / 2.300 TR token). Koşu
-medyanlarının medyanı; 0,05–0,15 istek/s'de 32 istek × 3 tekrar, 0,2–0,4'te 48 × 5.
+medyanlarının medyanı; 0,05–0,15 istek/s'de 32 istek × 3 tekrar, 0,2–0,4'te 48 × 5 (0,4'te İngilizce: 4 tekrar;
+beşincisi, düşük hızları ölçmek için tarama kısaltılırken durduruldu).
 
 | Geliş (istek/s) | TTFT p50 EN / TR (s) | Koşu başına preemption EN / TR | Çıktı tok/s EN / TR | En uzun kuyruk EN / TR |
 |---|---|---|---|---|
@@ -359,8 +360,8 @@ medyanlarının medyanı; 0,05–0,15 istek/s'de 32 istek × 3 tekrar, 0,2–0,4
 | 0,20 | 1,8 / 301 | 0 / 94–109 | 46,3 / 15,2 | 10 / 36 |
 | 0,40 | 30 / 397 | 0 / 103–108 | 58,0 / 14,8 | 22 / 42 |
 
-- **Türkçe yarıdan az yükte doyuyor.** İngilizce 0,2 istek/s'ye kadar TTFT'yi 2 s'nin altında tutuyor ve 0,2 ile
-  0,4 arasında doyuyor. Türkçe 0,1 istek/s'de kuyruğa giriyor (üç tekrarın ikisinde TTFT 87 s, birinde 10 s: 0,1
+- **Türkçe yarıdan az yükte doyuyor.** İngilizce 0,2 istek/s'ye kadar medyan TTFT'yi 2 s'nin altında
+  tutuyor (0,2'de beş tekrarın ikisi 3,1–3,6 s'ye çıkıyor: kuyruğun başlangıcı) ve 0,2 ile 0,4 arasında doyuyor. Türkçe 0,1 istek/s'de kuyruğa giriyor (üç tekrarın ikisinde TTFT 87 s, birinde 10 s: 0,1
   tam eşikte) ve ~15–18 çıktı tok/s'yi hiç geçemiyor; İngilizce 58 tok/s'ye çıkıyor.
 - **Mekanizma KV belleği.** Bir Türkçe istek ~2.550 token tutuyor (prompt + çıktı), İngilizce ~1.300; KV yerine
   aynı anda 7 İngilizce isteğe karşı 3–4 Türkçe istek sığıyor. Bunun üstünde vLLM Türkçe istekleri preempt edip

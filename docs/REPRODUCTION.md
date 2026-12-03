@@ -6,10 +6,12 @@ everything downstream of the raw results.
 
 ## What was run
 
-- Fresh clone of commit `c546148` (1 December 2026; first run on `efc16e6`), new virtual environment, `pip install -r env/requirements-server.lock`,
+- Fresh clone of commit `586b3c2` plus this commit's changes (3 December 2026; earlier runs on `c546148` and `efc16e6`),
+  new virtual environment, `pip install -r env/requirements-server.lock`,
   `pip install -e . --no-deps` (Linux, Python 3.13; the lock was written on the server with Python 3.12).
-- `pytest`: 192 passed (Windows, Python 3.10: 182 passed, 10 skipped).
-- `python scripts/reproduce_tables.py`: 11 of 11 table modules ran without error.
+- `pytest`: 210 passed (Windows, Python 3.10: 193 passed, 17 skipped).
+- `python scripts/reproduce_tables.py`: 13 of 13 table modules ran without error (now including both phase 9
+  tables: real-text context and open-loop load).
 
 ## Compared against the README
 

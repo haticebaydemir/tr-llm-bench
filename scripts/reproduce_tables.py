@@ -25,6 +25,8 @@ MODULES = [
     "trbench.eval.context_tax",
     "trbench.eval.queue_report --file results/gpu_6d_mnbt.jsonl",
     "trbench.eval.pareto",
+    "trbench.eval.phase9_report realtext",
+    "trbench.eval.phase9_report openloop",
 ]
 OUT = Path("repro")
 
@@ -34,6 +36,8 @@ def main() -> int:
     failed = []
     for m in MODULES:
         name = m.split()[0].rsplit(".", 1)[1]
+        if name == "phase9_report":                 # ayni modul, iki tablo: dosya adlari ayrilsin
+            name += "_" + m.split()[1]
         r = subprocess.run([sys.executable, "-m", *m.split()], capture_output=True, text=True, check=False,
                            encoding="utf-8", errors="replace",
                            env={**os.environ, "PYTHONIOENCODING": "utf-8"})  # Windows: cp1254 degil

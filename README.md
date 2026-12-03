@@ -335,7 +335,8 @@ times** (same seed per repeat). Upstream vLLM 0.18.1, Mistral-7B GPTQ, `gpu_memo
 Data: `results/gpu_9_openloop.jsonl`, table: `python -m trbench.eval.phase9_report openloop`.
 
 **Real documents** (the ~1K FLORES+ documents of 2d++; prompt ≈ 1,055 EN / 2,300 TR tokens). Median of the
-per-run medians; 32 requests × 3 repeats at 0.05–0.15 req/s, 48 × 5 at 0.2–0.4.
+per-run medians; 32 requests × 3 repeats at 0.05–0.15 req/s, 48 × 5 at 0.2–0.4 (English at 0.4: 4 repeats;
+the fifth was stopped when the rate sweep was cut short to measure the lower rates).
 
 | Arrivals (req/s) | TTFT p50 EN / TR (s) | Preemptions per run EN / TR | Output tok/s EN / TR | Max waiting EN / TR |
 |---|---|---|---|---|
@@ -345,8 +346,8 @@ per-run medians; 32 requests × 3 repeats at 0.05–0.15 req/s, 48 × 5 at 0.2�
 | 0.20 | 1.8 / 301 | 0 / 94–109 | 46.3 / 15.2 | 10 / 36 |
 | 0.40 | 30 / 397 | 0 / 103–108 | 58.0 / 14.8 | 22 / 42 |
 
-- **Turkish saturates at less than half the load.** English keeps TTFT under 2 s up to 0.2 req/s and saturates
-  between 0.2 and 0.4. Turkish already queues at 0.1 req/s (TTFT 87 s in two of three repeats, 10 s in the
+- **Turkish saturates at less than half the load.** English keeps the median TTFT under 2 s up to 0.2 req/s
+  (at 0.2 two of five repeats reach 3.1–3.6 s: the start of queueing) and saturates between 0.2 and 0.4. Turkish already queues at 0.1 req/s (TTFT 87 s in two of three repeats, 10 s in the
   third: 0.1 is at its edge) and never gets past ~15–18 output tok/s, against 58 tok/s for English.
 - **The mechanism is KV memory.** A Turkish request holds ~2,550 tokens (prompt + output), an English one
   ~1,300, so about 3–4 Turkish requests fit in the KV room against 7. Above that vLLM preempts and recomputes
