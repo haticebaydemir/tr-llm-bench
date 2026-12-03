@@ -340,6 +340,42 @@ tutuluyor. Content tok/s = TR tok/s ÷ 1,62.
 Bulgu: Attention bias içeren modellerde (örneğin Qwen) GPTQ-int8, V100'de (SM70) çalışmıyor, çünkü Marlin
 kernel'i bias'ı desteklemiyor.
 
+### 2f. Open-loop yük: aynı içerik, aynı geliş zamanları, yarı kapasite
+
+2a–2e closed-loop yük kullanıyor (bir istek bitince yenisi başlıyor). Burada istekler sabit bir ortalama hızla
+geliyor (Poisson), sunucu yetişsin ya da yetişmesin; **Türkçe ve İngilizce aynı geliş zamanlarını alıyor**
+(her tekrarda aynı tohum). Upstream vLLM 0.18.1, Mistral-7B GPTQ, `gpu_memory_utilization` 0,20 (KV yeri
+≈ 9.600 token), en fazla 8 çalışan istek, prefix cache kapalı, istek başına 256 çıktı token'ı.
+Veri: `results/gpu_9_openloop.jsonl`, tablo: `python -m trbench.eval.phase9_report openloop`.
+
+**Gerçek dokümanlar** (2d++'taki ~1K'lık FLORES+ dokümanları; prompt ≈ 1.055 EN / 2.300 TR token). Koşu
+medyanlarının medyanı; 0,05–0,15 istek/s'de 32 istek × 3 tekrar, 0,2–0,4'te 48 × 5.
+
+| Geliş (istek/s) | TTFT p50 EN / TR (s) | Koşu başına preemption EN / TR | Çıktı tok/s EN / TR | En uzun kuyruk EN / TR |
+|---|---|---|---|---|
+| 0,05 | 1,4 / 4,6 | 0 / 0 | 12,5 / 12,2 | 0 / 3 |
+| 0,10 | 1,4 / 87 | 0 / 1–49 | 24,4 / 17,2 | 0 / 16 |
+| 0,15 | 1,5 / 137 | 0 / 37–52 | 34,6 / 17,7 | 2 / 20 |
+| 0,20 | 1,8 / 301 | 0 / 94–109 | 46,3 / 15,2 | 10 / 36 |
+| 0,40 | 30 / 397 | 0 / 103–108 | 58,0 / 14,8 | 22 / 42 |
+
+- **Türkçe yarıdan az yükte doyuyor.** İngilizce 0,2 istek/s'ye kadar TTFT'yi 2 s'nin altında tutuyor ve 0,2 ile
+  0,4 arasında doyuyor. Türkçe 0,1 istek/s'de kuyruğa giriyor (üç tekrarın ikisinde TTFT 87 s, birinde 10 s: 0,1
+  tam eşikte) ve ~15–18 çıktı tok/s'yi hiç geçemiyor; İngilizce 58 tok/s'ye çıkıyor.
+- **Mekanizma KV belleği.** Bir Türkçe istek ~2.550 token tutuyor (prompt + çıktı), İngilizce ~1.300; KV yerine
+  aynı anda 7 İngilizce isteğe karşı 3–4 Türkçe istek sığıyor. Bunun üstünde vLLM Türkçe istekleri preempt edip
+  yeniden hesaplıyor (koşu başına ~110'a kadar); İngilizce hiç preempt edilmiyor. Aynı içerik Türkçeye yalnızca
+  TTFT değil throughput da kaybettiriyor.
+- **Her çift aynı yönde.** Eşleşmiş 18 koşunun hepsinde (aynı hız, aynı tekrar, aynı geliş zamanları) Türkçe p95
+  TTFT İngilizceden yüksek.
+- **Mutlak eşik KV yerine bağlı.** Paylaşımlı bir GPU'nun 8 GB'ında bu yer küçük; daha büyük bir GPU'da iki dil de
+  daha geç doyar. Oran token vergisinden geliyor ve taşınması beklenir; başka bir donanımda ölçmedik.
+
+**Kısa prompt'lar** (eval prompt'ları: 30 EN / 57 TR token, 48 istek × 3 tekrar). Prompt farkı 256 çıktı
+token'ının yanında önemsiz kalıyor: 0,2 istek/s'de TTFT p50 0,21 / 0,25 s, ikisi de 0,4 ile 0,6 arasında doyuyor,
+0,6–0,8'de TR/EN oranı kuyrukla birlikte savruluyor (0,48, 0,76). Dil, prompt uzun olduğunda kapasiteye mal
+oluyor; sohbet uzunluğundaki prompt'larda olmuyor.
+
 ## 3. Quantization'ın Türkçe kaliteye maliyeti (llama.cpp, CPU)
 
 550 madde: paralel TR/EN okuma (Belebele), bilgi (Global-MMLU'nun kültürden bağımsız alt kümesi),
@@ -629,7 +665,8 @@ eşzamanlı istek (Gemma-2-9B: 2), closed-loop yük (bir istek bitince yenisi ba
 - 2b'deki ilk tablonun TTFT ve llama.cpp throughput değerleri ile 2e'nin TTFT değerleri (prompt cache'ler
   açık, prompt'lar tekrarlanıyor). 2a, 2b *Cold cache* ve 2c cache'siz ölçüldü; 2d ise prompt cache'i
   olmayan `llama-bench` ile.
-- 9B üstü modeller, fp16/Q8 servis, yüksek concurrency ve open-loop (gelme hızına dayalı) trafik.
+- 9B üstü modeller, fp16/Q8 servis ve yüksek concurrency. Open-loop trafik (2f) tek modelde (Mistral-7B) ve
+  tek KV bütçesinde (~9.600 token) ölçüldü; mutlak doyma noktası başka kuruluma taşınmaz.
 - Tail latency. Her koşuda 16–32 istek var, yani p95/p99 bir koşunun maksimumuna yakın; README'de TTFT
   yalnızca p50 olarak veriliyor. Throughput için üç tekrar yeterli (2a'da tekrarlar arası fark tok/s'de
   ≤ %2,4).

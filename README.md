@@ -326,6 +326,43 @@ current config and are kept as a historical result. Content tok/s = TR tok/s ÷ 
 Finding: GPTQ-int8 does not run on V100 (SM70) for models with attention bias
 (e.g. Qwen), because the Marlin kernel does not support bias.
 
+### 2f. Open-loop load: same content, same arrivals, half the capacity
+
+Sections 2a–2e use closed-loop load (a new request starts when one finishes). Here requests arrive at a fixed
+average rate (Poisson), whether or not the server keeps up, and **Turkish and English get the same arrival
+times** (same seed per repeat). Upstream vLLM 0.18.1, Mistral-7B GPTQ, `gpu_memory_utilization` 0.20 (KV room
+≈ 9,600 tokens), up to 8 running requests, prefix cache off, 256 output tokens per request.
+Data: `results/gpu_9_openloop.jsonl`, table: `python -m trbench.eval.phase9_report openloop`.
+
+**Real documents** (the ~1K FLORES+ documents of 2d++; prompt ≈ 1,055 EN / 2,300 TR tokens). Median of the
+per-run medians; 32 requests × 3 repeats at 0.05–0.15 req/s, 48 × 5 at 0.2–0.4.
+
+| Arrivals (req/s) | TTFT p50 EN / TR (s) | Preemptions per run EN / TR | Output tok/s EN / TR | Max waiting EN / TR |
+|---|---|---|---|---|
+| 0.05 | 1.4 / 4.6 | 0 / 0 | 12.5 / 12.2 | 0 / 3 |
+| 0.10 | 1.4 / 87 | 0 / 1–49 | 24.4 / 17.2 | 0 / 16 |
+| 0.15 | 1.5 / 137 | 0 / 37–52 | 34.6 / 17.7 | 2 / 20 |
+| 0.20 | 1.8 / 301 | 0 / 94–109 | 46.3 / 15.2 | 10 / 36 |
+| 0.40 | 30 / 397 | 0 / 103–108 | 58.0 / 14.8 | 22 / 42 |
+
+- **Turkish saturates at less than half the load.** English keeps TTFT under 2 s up to 0.2 req/s and saturates
+  between 0.2 and 0.4. Turkish already queues at 0.1 req/s (TTFT 87 s in two of three repeats, 10 s in the
+  third: 0.1 is at its edge) and never gets past ~15–18 output tok/s, against 58 tok/s for English.
+- **The mechanism is KV memory.** A Turkish request holds ~2,550 tokens (prompt + output), an English one
+  ~1,300, so about 3–4 Turkish requests fit in the KV room against 7. Above that vLLM preempts and recomputes
+  Turkish requests (up to ~110 preemptions per run); English is never preempted. The same content costs
+  Turkish its throughput, not only its TTFT.
+- **Every pair agrees.** In all 18 paired runs (same rate, same repeat, same arrivals) Turkish p95 TTFT is
+  higher than English.
+- **The absolute knee depends on the KV room.** With 8 GB of a shared GPU the room is small; on a larger GPU both
+  languages saturate later. The ratio comes from the token tax and should carry over; we have not measured it
+  elsewhere.
+
+**Short prompts** (eval prompts: 30 EN / 57 TR tokens, 48 requests × 3 repeats). The prompt difference is too
+small to matter next to 256 output tokens: TTFT p50 0.21 / 0.25 s at 0.2 req/s, both saturate between 0.4 and
+0.6, and at 0.6–0.8 the TR/EN ratio swings (0.48, 0.76) with the queue. Language costs capacity when the prompt
+is long, not with chat-length prompts.
+
 ## 3. Quantization tax on Turkish quality (llama.cpp, CPU)
 
 550 items: parallel TR/EN reading (Belebele), knowledge (Global-MMLU,
@@ -605,7 +642,8 @@ closed-loop load (a new request starts when one finishes), fixed 256-token outpu
 - Absolute speeds, the engine ranking and the TTFT numbers beyond a V100 with ~8 GB.
 - TTFT and llama.cpp throughput in the first table of 2b and TTFT in 2e (prompt caches on, repeated prompts);
   2a, 2b *Cold cache* and 2c are measured cold, and 2d uses `llama-bench`, which has no prompt cache.
-- Models above 9B, fp16/Q8 serving, high concurrency and open-loop (arrival-rate) traffic.
+- Models above 9B, fp16/Q8 serving and high concurrency. Open-loop traffic (2f) is measured for one model
+  (Mistral-7B) and one KV budget (~9,600 tokens); the absolute saturation point does not transfer.
 - Tail latency. Each run has 16–32 requests, so p95/p99 are close to the maximum of a run; the README reports
   TTFT as p50 only. Three repeats suffice for throughput (spread ≤ 2.4% tok/s across repeats in 2a).
 - Per-category differences: with 40–60 items per category the intervals are wide (up to ±18 points for knowledge).

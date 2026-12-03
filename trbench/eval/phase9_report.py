@@ -84,7 +84,7 @@ def openloop_md(t: list[dict]) -> str:
     lines = [("| Model | Prompt | Arrivals (req/s) | TTFT p50 EN / TR (ms) | TTFT p95 EN / TR (ms) | TR / EN p50 | "
               "TR p95 > EN p95 | Latency p50 EN / TR (s) | Max waiting EN / TR | Errors EN / TR |"),
              "|---|---|---|---|---|---|---|---|---|---|"]
-    lines += [f"| {r['model']} | {r['prompt']} | {r['rate']:.1f} | {r['ttft_p50_en']:,.0f} / {r['ttft_p50_tr']:,.0f} | "
+    lines += [f"| {r['model']} | {r['prompt']} | {r['rate']:.2f} | {r['ttft_p50_en']:,.0f} / {r['ttft_p50_tr']:,.0f} | "
               f"{r['ttft_p95_en']:,.0f} / {r['ttft_p95_tr']:,.0f} | {r['ttft_ratio']:.2f} | "
               f"{r['tr_p95_higher']} / {r['repeats']} | "
               f"{r['lat_p50_en']:.1f} / {r['lat_p50_tr']:.1f} | {r['queue_max_en']:.0f} / {r['queue_max_tr']:.0f} | "
