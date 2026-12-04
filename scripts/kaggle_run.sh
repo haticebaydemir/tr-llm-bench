@@ -9,8 +9,16 @@ export TRBENCH_EXCLUSIVE=1 TRBENCH_DELETE_AFTER=1
 export TRBENCH_ROOT="${TRBENCH_ROOT:-/tmp/trb}"
 export HF_HOME="$TRBENCH_ROOT/hf" TMPDIR="$TRBENCH_ROOT/tmp"
 mkdir -p "$TRBENCH_ROOT/logs" "$HF_HOME" "$TMPDIR"
+# vLLM T4'te (sm_75) FlashInfer kullanir ve cekirdekleri -lcuda ile derler; Kaggle imajinda
+# surumsuz libcuda.so yok (yalniz libcuda.so.<surum>). Surumlu dosyaya baglanti acip ld'ye gosteriyoruz.
+LIBCUDA=$(ldconfig -p 2>/dev/null | grep -m1 "libcuda.so" | awk '{print $NF}')
+[ -z "$LIBCUDA" ] && LIBCUDA=$(find /usr/local/nvidia /usr/lib /usr/lib64 -name "libcuda.so*" 2>/dev/null | head -1)
+if [ -n "$LIBCUDA" ]; then
+  mkdir -p "$TRBENCH_ROOT/cudalib" && ln -sf "$LIBCUDA" "$TRBENCH_ROOT/cudalib/libcuda.so"
+  export LIBRARY_PATH="$TRBENCH_ROOT/cudalib${LIBRARY_PATH:+:$LIBRARY_PATH}"
+fi
 PY="${TRBENCH_PY:-python}"
-STEPS="${*:-k1 k2 k3 k4 k5}"
+STEPS="${*:-${TRBENCH_STEPS:-k1 k2 k3 k4 k5}}"
 FAIL=0
 
 run() {   # $1 = config, $2 = GPU'lar

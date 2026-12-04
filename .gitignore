@@ -37,3 +37,5 @@ data/flores/
 repro/
 !results/gpu_9_realtext.jsonl
 !results/gpu_9_openloop.jsonl
+!results/kaggle_t4_*.jsonl
+!results/kaggle_t4x2_*.jsonl
