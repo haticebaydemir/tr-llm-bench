@@ -7,6 +7,18 @@ from pathlib import Path
 
 import pytest
 
+
+def _bash_ok() -> bool:
+    if shutil.which("bash") is None:
+        return False
+    try:
+        return subprocess.run(["bash", "-c", "true"], capture_output=True, timeout=20, check=False).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+BASH_OK = _bash_ok()
+
 ROOT = Path(__file__).resolve().parents[1]
 NIGHT = sorted(ROOT.glob("scripts/night_*.sh"))
 
@@ -74,7 +86,7 @@ def test_successful_reports_end_with_done(tmp_path, script):
     assert n == REPORT_CALLS[script]
 
 
-@pytest.mark.skipif(shutil.which("bash") is None, reason="bash yok")
+@pytest.mark.skipif(not BASH_OK, reason="calisan bash yok (Windows: WSL dagitimi kurulu degil)")
 @pytest.mark.parametrize("py,last,code", [("true", "HEPSI BITTI", 0), ("false", "HATA", 1)])
 def test_kaggle_run_reports_failure(tmp_path, py, last, code):
     r = subprocess.run(["bash", str(ROOT / "scripts" / "kaggle_run.sh"), "k1", "k4"], cwd=ROOT,

@@ -165,9 +165,11 @@ def env_meta() -> dict:
     py = py if py.exists() else Path(sys.executable)        # pip ile sistem python'una kurulu vLLM (Kaggle)
     ver = subprocess.run([str(py), "-c", "import vllm;print(vllm.__version__)"],
                          check=False, capture_output=True, text=True).stdout.strip()
-    lcpp = subprocess.run([str(LLAMA_CUDA), "--version"], check=False,
-                          capture_output=True, text=True)
-    lcpp_ver = next((x for x in (lcpp.stdout + lcpp.stderr).splitlines() if "version" in x), "")
+    lcpp_ver = ""
+    if LLAMA_CUDA.exists():                                  # yalniz vLLM kosulan makinede derli olmayabilir
+        lcpp = subprocess.run([str(LLAMA_CUDA), "--version"], check=False,
+                              capture_output=True, text=True)
+        lcpp_ver = next((x for x in (lcpp.stdout + lcpp.stderr).splitlines() if "version" in x), "")
     full = subprocess.run(["nvidia-smi"], check=False, capture_output=True, text=True).stdout
     cuda = re.search(r"CUDA Version:\s*(\S+)", full)
     return {"gpu": smi, "cuda_driver": cuda.group(1) if cuda else None,
