@@ -1,17 +1,17 @@
 # Reproduction check (Faz 8g)
 
 **Result:** every README table rebuilds from the committed result files in a clean environment.
-No GPU second machine exists and no GPU is rented, so model runs were not repeated; this check covers
-everything downstream of the raw results.
+No GPU is rented. The serving ratios were repeated on a second machine (Kaggle 2×T4, README 2g) with the same
+code and eval set; this check covers everything downstream of the raw results.
 
 ## What was run
 
-- Fresh clone of commit `586b3c2` plus this commit's changes (3 December 2026; earlier runs on `c546148` and `efc16e6`),
+- Fresh clone of commit `1fbfc9f` plus this commit's changes (6 December 2026; earlier runs on `586b3c2`, `c546148` and `efc16e6`),
   new virtual environment, `pip install -r env/requirements-server.lock`,
   `pip install -e . --no-deps` (Linux, Python 3.13; the lock was written on the server with Python 3.12).
-- `pytest`: 210 passed (Windows, Python 3.10: 193 passed, 17 skipped).
-- `python scripts/reproduce_tables.py`: 13 of 13 table modules ran without error (now including both phase 9
-  tables: real-text context and open-loop load).
+- `pytest`: 215 passed (Windows, Python 3.10: 196 passed, 19 skipped).
+- `python scripts/reproduce_tables.py`: 18 of 18 table modules ran without error (now including the five tables
+  of the second-hardware run, README 2g).
 
 ## Compared against the README
 
@@ -26,6 +26,7 @@ everything downstream of the raw results.
 | Engine comparison, caches on (§2b) | `eval.gpu_report` | yes, after a fix (below) |
 | Context length, context window tax (§2d, 2d+) | `eval.gpu_report`, `eval.context_tax` | yes |
 | Quality vs speed on CPU (§4) | `eval.pareto` | yes |
+| Second hardware, Kaggle 2×T4 (§2g) | `eval.phase9_report realtext/closed/openloop --file results/kaggle_*.jsonl` | yes |
 
 Figures (`docs/*.png`) are re-rendered with different bytes (matplotlib version); their content is the
 same data.

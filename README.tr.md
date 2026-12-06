@@ -377,6 +377,75 @@ token'ının yanında önemsiz kalıyor: 0,2 istek/s'de TTFT p50 0,21 / 0,25 s, 
 0,6–0,8'de TR/EN oranı kuyrukla birlikte savruluyor (0,48, 0,76). Dil, prompt uzun olduğunda kapasiteye mal
 oluyor; sohbet uzunluğundaki prompt'larda olmuyor.
 
+### 2g. İkinci donanım: Kaggle 2×T4
+
+TR/EN farkı V100'e mi bağlı? Aynı kod, aynı eval set (`eval_sha` c1f5c457…) ve aynı FLORES+ dokümanları iki Tesla T4
+GPU'lu (her biri 16 GB, SM75, sürücü 580 / CUDA 13) bir Kaggle notebook'unda koşuldu. V100'ün aksine GPU'lar
+paylaşımlı değildi, yani 8 GB bütçesi geçerli değil: vLLM fp16 ve AWQ modelleri iki GPU'ya tensor parallelism ile
+dağıtıyor (`gpu_memory_utilization` 0,90). llama.cpp kaynaktan derlendi (commit 7a7142b20) ve tek T4 kullanıyor.
+Mutlak hızlar V100 tablolarıyla karşılaştırılamaz; oranlar karşılaştırılabilir.
+Notebook: `scripts/kaggle_trbench.ipynb`, koşturucu: `scripts/kaggle_run.sh`. Her satır 3 tekrarın medyanı (open-loop: 2);
+232 koşunun hiçbirinde hata yok.
+
+**Gerçek paralel metin, servis TTFT'si** (2d++ düzeneği: llama-server Q4_K_M, tek seferde bir istek, cache kapalı).
+`results/kaggle_t4_realtext.jsonl`, `python -m trbench.eval.phase9_report realtext --file results/kaggle_t4_realtext.jsonl`.
+
+| Model | EN içerik | Token oranı | TTFT oranı T4 | TTFT oranı V100 (2d++) |
+|---|---|---|---|---|
+| Llama-3.1-8B | ~1K | 1,34 | 1,34 | 1,32 |
+| Llama-3.1-8B | ~4K | 1,38 | 1,42 | 1,45 |
+| Qwen2.5-7B | ~1K | 1,54 | 1,51 | 1,62 |
+| Qwen2.5-7B | ~4K | 1,60 | 1,66 | 1,68 |
+| Mistral-7B-v0.3 | ~1K | 2,08 | 2,08 | 2,20 |
+| Mistral-7B-v0.3 | ~4K | 2,19 | 2,33 | 2,46 |
+
+Token sayıları V100 koşusuyla birebir aynı (aynı tokenizer, aynı metin) ve servis TTFT'si yine onları izliyor:
+Mistral-7B ~4K'da Türkçe 10,4 s, İngilizce 4,5 s.
+
+**Closed-loop, kısa prompt'lar, llama.cpp** (2a düzeneği, cache kapalı). Q4_K_M ve Q8_0 aynı TTFT oranlarını veriyor
+(0,04 içinde); yani fark ağırlık hassasiyetine bağlı değil.
+`results/kaggle_t4_llamacpp_cold.jsonl`, `results/kaggle_t4_llamacpp_q8.jsonl`, `phase9_report closed --file …`.
+
+| Model (Q4_K_M) | TTFT oranı c = 1 / 4 / 8 | T4 tok/s EN / TR, c = 8 | V100 TTFT oranı c = 1 / 4 / 8 |
+|---|---|---|---|
+| Llama-3.1-8B | 1,26 / 1,25 / 1,20 | 83 / 82 | 1,16 / 1,12 / 1,17 |
+| Qwen2.5-7B | 1,45 / 1,42 / 1,25 | 92 / 88 | 1,25 / 1,25 / 1,22 |
+| Mistral-7B-v0.3 | 1,84 / 1,71 / 1,29 | 89 / 82 | 1,36 / 1,45 / 1,33 |
+
+**Closed-loop, vLLM 0.18.1, TP 2** (V100 bütçesine sığmayan fp16 ve 14B model; prefix cache kapalı).
+`results/kaggle_t4x2_vllm.jsonl`, `phase9_report closed --file results/kaggle_t4x2_vllm.jsonl`.
+
+| Model | TTFT oranı c = 1 / 4 / 8 / 16 | tok/s EN / TR, c = 16 |
+|---|---|---|
+| Qwen2.5-7B fp16 | 1,41 / 1,26 / 1,28 / 1,48 | 351 / 331 |
+| Mistral-7B-v0.3 fp16 | 1,66 / 1,78 / 1,32 / 1,90 | 346 / 305 |
+| Qwen2.5-14B AWQ-int4 | 1,32 / 1,40 / 1,41 / 1,37 | 342 / 304 |
+
+**Open-loop, gerçek ~1K dokümanlar** (2f düzeneği, Mistral-7B **fp16** TP 2, 32 istek × 2 tekrar, iki dil için aynı
+geliş zamanları). `results/kaggle_t4x2_openloop.jsonl`, `phase9_report openloop --file …`.
+
+| Geliş (istek/s) | TTFT p50 EN / TR (s) | En uzun kuyruk EN / TR | Çıktı tok/s EN / TR | Preemption |
+|---|---|---|---|---|
+| 0,2 | 0,5 / 1,1 | 0 / 2 | 37–58 / 37–56 | 0 |
+| 0,4 | 0,5 / 1,6 | 2 / 6 | 70–100 / 68–93 | 0 |
+| 0,8 | 4,7 / 13,9 | 11 / 16 | 130–133 / 102–104 | 0 |
+| 1,2 | 10,4 / 20,1 | 16 / 20 | 139–142 / 105–106 | 0 |
+
+- **Türkçenin ek maliyeti taşınıyor.** İki engine'de ve iki quantization'da Türkçe TTFT İngilizcenin 1,2–1,9 katı;
+  gerçek metinde V100'deki gibi token oranını izliyor. Düşük concurrency'de oranlar T4'te biraz daha büyük; elimizde
+  yalnızca bir başka GPU tipi olduğu için bu farkı yorumlamıyoruz.
+- **Decode hızı yine dilden bağımsız**, 8 isteğe kadar (fark ≤ %8; aşağıdaki tuhaflık hariç). 16 istekte Türkçe vLLM'de %6–12 kaybediyor: uzun
+  prompt'lar her scheduling adımından daha fazla yer alıyor.
+- **Türkçe yine önce doyuyor, ama başka bir mekanizmayla.** 2×16 GB'ta her isteğin KV cache'ine yer var (KV yeri ~101.000 token,
+  2f'de ~9.600; en fazla ~%20'si kullanılıyor, preemption yok), yani V100'deki preemption çöküşü burada yaşanmıyor. Türkçe bu sefer prefill
+  hesabında kuyruğa giriyor: 0,4 istek/s'de kuyruğu 2'ye karşı 6 isteğe çıkıyor ve çıktı throughput'u İngilizcenin ~140
+  tok/s'sine karşı ~105 tok/s'de düzleşiyor. 2f'nin yönü geçerli; eşik ve mekanizma donanıma bağlı.
+- **Donanımdan bağımsız bir tuhaflık:** llama.cpp'de Mistral-7B 4 istekte Türkçeyi 43 tok/s, İngilizceyi 67 tok/s
+  ile servis ediyor (T4; V100: 48'e karşı 74); 1 ve 8 istekte ikisi yakın. İncelenmedi.
+- **Çıktılarla ilgili uyarı:** vLLM'de Qwen2.5-7B fp16 iki dilde de cevabından sonra durmuyor (`<tool_call>` ve yeni
+  bir kullanıcı turuyla devam ediyor). Çıktı uzunluğu 256 token'da sabit olduğu için zamanlama etkilenmiyor, ama bu
+  koşular cevap kalitesi hakkında bir şey söylemiyor.
+
 ## 3. Quantization'ın Türkçe kaliteye maliyeti (llama.cpp, CPU)
 
 550 madde: paralel TR/EN okuma (Belebele), bilgi (Global-MMLU'nun kültürden bağımsız alt kümesi),
@@ -634,6 +703,9 @@ Aynı tax context window'u da daraltıyor: 8.192 token'lık referans bir window,
 Türkçe içerik alabiliyor ve eşlenmiş Türkçe uzunlukta prefill 2,5 kata kadar uzuyor; token başına decode ise
 yalnızca %0–7 yavaşlıyor.
 
+İkinci bir GPU tipinde de (Kaggle 2×T4, 2g bölümü) oranlar geçerli: llama.cpp ve vLLM'de, Q4_K_M, Q8_0, fp16 ve
+14B AWQ bir modelde Türkçe TTFT İngilizcenin 1,2–1,9 katı ve gerçek metinde token oranını izliyor.
+
 Hataları incelerken ortaya çıkan veri kalitesi notları: Belebele-TR'de çeviri kokan dil (translationese),
 GSM8K-TR'de anlam hataları, Global-MMLU-TR'de terim hataları.
 
@@ -643,7 +715,8 @@ GSM8K-TR'de anlam hataları, Global-MMLU-TR'de terim hataları.
 TR/EN çifti, artı yalnızca Türkçe 50 morfoloji maddesi), greedy decoding, her konfigürasyon için tek koşu,
 llama.cpp `b12470`. Servis, paylaşımlı tek bir V100'de (SM70) ~8 GB içinde: 4-bit modeller, en fazla 8
 eşzamanlı istek (Gemma-2-9B: 2), closed-loop yük (bir istek bitince yenisi başlıyor), sabit 256 token'lık
-çıktılar.
+çıktılar. İkinci bir donanımda (Kaggle 2×T4, paylaşımsız; 2g bölümü) servis oranları 3 model, Q8_0, fp16,
+14B AWQ bir model ve 16 isteğe kadar tekrarlandı.
 
 **Gözlenen (bu düzenek içinde geçerli):**
 - 13 tokenizer'da tokenizer tax, ve aynı engine ve GPU'da saniyedeki Türkçe içeriği bu tax'in belirlediği.
@@ -662,12 +735,15 @@ eşzamanlı istek (Gemma-2-9B: 2), closed-loop yük (bir istek bitince yenisi ba
   contamination'dan geliyor; mevcut veriyle bu, madde zorluğundan ayrılamıyor.
 
 **Bu veriden genellenemeyenler:**
-- ~8 GB'lık bir V100 dışında mutlak hızlar, engine sıralaması ve TTFT değerleri.
+- Ölçülen iki düzenek (~8 GB'lık V100, 2×T4) dışında mutlak hızlar, engine sıralaması ve TTFT değerleri. TR/EN
+  oranları ikisinde de tutuyor; iki GPU tipi yine de küçük bir örneklem.
 - 2b'deki ilk tablonun TTFT ve llama.cpp throughput değerleri ile 2e'nin TTFT değerleri (prompt cache'ler
   açık, prompt'lar tekrarlanıyor). 2a, 2b *Cold cache* ve 2c cache'siz ölçüldü; 2d ise prompt cache'i
   olmayan `llama-bench` ile.
-- 9B üstü modeller, fp16/Q8 servis ve yüksek concurrency. Open-loop trafik (2f) tek modelde (Mistral-7B) ve
-  tek KV bütçesinde (~9.600 token) ölçüldü; mutlak doyma noktası başka kuruluma taşınmaz.
+- 14B üstü modeller ve 16'dan fazla eşzamanlı istek (fp16, Q8_0 ve tek 14B AWQ model yalnızca T4'lerde).
+  Open-loop trafik tek modelde (Mistral-7B) ve iki KV bütçesinde (V100'de ~9.600, T4'lerde ~101.000 token)
+  ölçüldü; ikisinde de Türkçe önce doyuyor ama doyma noktası ve mekanizma (preemption ya da prefill kuyruğu)
+  farklı, yani mutlak eşik başka kuruluma taşınmaz.
 - Tail latency. Her koşuda 16–32 istek var, yani p95/p99 bir koşunun maksimumuna yakın; README'de TTFT
   yalnızca p50 olarak veriliyor. Throughput için üç tekrar yeterli (2a'da tekrarlar arası fark tok/s'de
   ≤ %2,4).

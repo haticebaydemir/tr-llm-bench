@@ -2,6 +2,8 @@
 
   python -m trbench.eval.phase9_report realtext   # gercek paralel metinle baglam: TTFT ve prompt token, TR / EN
   python -m trbench.eval.phase9_report openloop   # acik dongu: varis hizina gore TTFT, gecikme, kuyruk
+  python -m trbench.eval.phase9_report closed --file results/kaggle_t4x2_vllm.jsonl
+                                                  # kapali dongu, kisa prompt: model x esanlilik, TR / EN (ikinci donanim)
 """
 
 from __future__ import annotations
@@ -92,15 +94,48 @@ def openloop_md(t: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def closed(rs: list[dict]) -> list[dict]:
+    """Kapali dongu, kisa promptlar (belge ve acik dongu satirlari haric): model x quant x esanlilik, tekrar medyani."""
+    rs = [r for r in rs if not r.get("rate") and not r.get("doc_tokens")]
+    out = []
+    for m, q, c in sorted({(r["model"], r["quant"], r["concurrency"]) for r in rs}):
+        g = {lang: [r for r in rs if (r["model"], r["quant"], r["concurrency"], r["lang"]) == (m, q, c, lang)]
+             for lang in ("tr", "en")}
+        if not g["tr"] or not g["en"]:
+            continue
+        ttft = {k: _med([r["ttft_p50_ms"] for r in v]) for k, v in g.items()}
+        tps = {k: _med([r["tokens_per_s"] for r in v]) for k, v in g.items()}
+        out.append({"model": m, "quant": q, "concurrency": c, "ttft_en_ms": ttft["en"], "ttft_tr_ms": ttft["tr"],
+                    "ttft_ratio": ttft["tr"] / ttft["en"], "tps_en": tps["en"], "tps_tr": tps["tr"],
+                    "preemptions": max((r.get("preemptions") or 0) for r in g["tr"] + g["en"]),
+                    "errors": sum(r.get("errors", 0) for r in g["tr"] + g["en"]),
+                    "repeats": min(len(g["tr"]), len(g["en"]))})
+    return out
+
+
+def closed_md(t: list[dict]) -> str:
+    head = ("| Model | Quant | Concurrency | TTFT p50 EN / TR (ms) | TTFT ratio | tok/s EN / TR | "
+            "Preemptions (max) | Errors |")
+    lines = [head, "|---|---|---|---|---|---|---|---|"]
+    lines += [f"| {r['model']} | {r['quant']} | {r['concurrency']} | {r['ttft_en_ms']:,.0f} / {r['ttft_tr_ms']:,.0f} | "
+              f"{r['ttft_ratio']:.2f} | {r['tps_en']:.0f} / {r['tps_tr']:.0f} | {r['preemptions']:.0f} | "
+              f"{r['errors']} |" for r in t]
+    return "\n".join(lines)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("kind", choices=["realtext", "openloop"])
+    ap.add_argument("kind", choices=["realtext", "openloop", "closed"])
     ap.add_argument("--file", type=Path)
     a = ap.parse_args()
     if a.kind == "realtext":
         print(realtext_md(realtext(rows(a.file or REALTEXT))))
-    else:
+    elif a.kind == "openloop":
         print(openloop_md(openloop(rows(a.file or OPENLOOP))))
+    else:
+        if a.file is None:
+            ap.error("closed icin --file gerekli")
+        print(closed_md(closed(rows(a.file))))
 
 
 if __name__ == "__main__":

@@ -27,6 +27,11 @@ MODULES = [
     "trbench.eval.pareto",
     "trbench.eval.phase9_report realtext",
     "trbench.eval.phase9_report openloop",
+    "trbench.eval.phase9_report realtext --file results/kaggle_t4_realtext.jsonl",
+    "trbench.eval.phase9_report closed --file results/kaggle_t4_llamacpp_cold.jsonl",
+    "trbench.eval.phase9_report closed --file results/kaggle_t4_llamacpp_q8.jsonl",
+    "trbench.eval.phase9_report closed --file results/kaggle_t4x2_vllm.jsonl",
+    "trbench.eval.phase9_report openloop --file results/kaggle_t4x2_openloop.jsonl",
 ]
 OUT = Path("repro")
 
@@ -36,8 +41,10 @@ def main() -> int:
     failed = []
     for m in MODULES:
         name = m.split()[0].rsplit(".", 1)[1]
-        if name == "phase9_report":                 # ayni modul, iki tablo: dosya adlari ayrilsin
+        if name == "phase9_report":                 # ayni modul, birden cok tablo: dosya adlari ayrilsin
             name += "_" + m.split()[1]
+            if "--file" in m:
+                name += "_" + Path(m.split()[-1]).stem
         r = subprocess.run([sys.executable, "-m", *m.split()], capture_output=True, text=True, check=False,
                            encoding="utf-8", errors="replace",
                            env={**os.environ, "PYTHONIOENCODING": "utf-8"})  # Windows: cp1254 degil

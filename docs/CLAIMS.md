@@ -3,7 +3,7 @@
 Every claim the README, blog and paper make, with the experiment behind it, the result file, the
 command that rebuilds the number, the commit that holds the data, and the limit of the claim.
 A row without a result file in the repository is a claim the repository cannot yet support.
-Status as of commit `586b3c2` (3 December 2026).
+Status as of commit `1fbfc9f` (6 December 2026).
 
 **Status:** *observed* = measured in this setup · *interpreted* = consistent with the data, not
 tested directly · *gap* = evidence missing or weaker than the wording.
@@ -36,6 +36,15 @@ tested directly · *gap* = evidence missing or weaker than the wording.
 | S9 | On real parallel text (FLORES+, same sentence range) the TR/EN prompt-token ratio matches the tokenizer tax, and served TTFT grows with it: 1.2–1.7× for most models, 2.2–2.5× for Mistral-7B at ~1K–4K tokens | `gpu_9_realtext.jsonl` · `trbench.eval.phase9_report realtext` · 7132095 | llama-server, Q4_K_M, c = 1, cache off, 8 documents × 3 repeats; shared GPU (one disturbed English repeat for Cosmos ~1K, README 2d++ ¹); Trendyol ~1K TTFT ratio (1.22 vs token 1.09) unexplained; Gemma only ~1K | observed |
 | S10 | Under open-loop load with real ~1K documents and identical arrival times, Turkish saturates at less than half the load of English (TR queues at 0.1 req/s, EN median TTFT stays under 2 s up to 0.2, with 2 of 5 repeats at 3.1–3.6 s); TR output stalls at ~15–18 tok/s vs 58 for EN, through KV preemption (up to ~110 per run, EN 0) | `gpu_9_openloop.jsonl` · `trbench.eval.phase9_report openloop` · 7132095, c047344, 586b3c2 | One model (Mistral-7B GPTQ), vLLM 0.18.1, KV room ~9,600 tokens on a shared GPU, 256 output tokens; 3–5 repeats (EN at 0.4: 4, fifth run stopped); TR p95 > EN p95 in 18 / 18 paired runs; absolute knee depends on KV room | observed |
 | S11 | With short prompts (30 EN / 57 TR tokens) language has no clear effect on open-loop TTFT | same as S10 · b39814f | 3 repeats; at 0.6–0.8 req/s both saturated and the ratio is unstable | observed |
+
+## Serving, second hardware (Kaggle 2×T4, not shared)
+
+| # | Claim | Evidence | Limit | Status |
+|---|---|---|---|---|
+| H1 | On real parallel text the served TTFT ratio tracks the token ratio on the T4 as on the V100 (Mistral-7B 2.08 / 2.33 at ~1K / ~4K; V100 2.20 / 2.46) | `kaggle_t4_realtext.jsonl` · `phase9_report realtext --file …` · 3584c8c | 3 models (Llama-3.1, Qwen2.5, Mistral), llama.cpp Q4_K_M, c = 1, 3 repeats | observed |
+| H2 | With short prompts, Turkish TTFT is 1.2–1.9× English on llama.cpp (Q4_K_M and Q8_0, within 0.04 of each other) and on vLLM TP 2 (fp16, 14B AWQ), at 1–16 requests | `kaggle_t4_llamacpp_cold.jsonl`, `kaggle_t4_llamacpp_q8.jsonl`, `kaggle_t4x2_vllm.jsonl` · `phase9_report closed --file …` · 3584c8c, 1fbfc9f | Two GPU types in total; T4 ratios at c = 1 are larger than on the V100, not interpreted | observed |
+| H3 | Decode tok/s is within 8% across languages up to 8 requests; at 16 requests Turkish is 6–12% slower on vLLM | same as H2 | One exception: llama.cpp Mistral-7B at 4 requests (TR 43 vs EN 67 tok/s; same on the V100: 48 vs 74), not investigated | observed |
+| H4 | With KV room for all requests (~101,000 tokens) Turkish still saturates first under open-loop load (TTFT p50 1.6 s vs 0.5 s at 0.4 req/s; output levels off at ~105 vs ~140 tok/s), with no preemption: the bottleneck is prefill queueing, not KV memory as in S10 | `kaggle_t4x2_openloop.jsonl` · `phase9_report openloop --file …` · 1fbfc9f; vLLM logs (KV use ≤ ~20%) | One model (Mistral-7B fp16), 2 repeats, 4 rates; mechanism read from queue and KV counters, not isolated | observed, mechanism interpreted |
 
 ## Quality
 

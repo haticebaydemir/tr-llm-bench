@@ -364,6 +364,75 @@ small to matter next to 256 output tokens: TTFT p50 0.21 / 0.25 s at 0.2 req/s, 
 0.6, and at 0.6–0.8 the TR/EN ratio swings (0.48, 0.76) with the queue. Language costs capacity when the prompt
 is long, not with chat-length prompts.
 
+### 2g. Second hardware: Kaggle 2×T4
+
+Does the TR/EN gap depend on the V100? The same code, eval set (`eval_sha` c1f5c457…) and FLORES+ documents
+were run on a Kaggle notebook with two Tesla T4 GPUs (16 GB each, SM75, driver 580 / CUDA 13). Unlike the V100,
+the GPUs were not shared, so the 8 GB budget does not apply: vLLM runs fp16 and AWQ models with tensor parallelism
+over both GPUs (`gpu_memory_utilization` 0.90). llama.cpp is built from source (commit 7a7142b20) and uses one T4.
+Absolute speeds are not comparable with the V100 tables; the ratios are.
+Notebook: `scripts/kaggle_trbench.ipynb`, runner: `scripts/kaggle_run.sh`. Each row is the median of 3 repeats (open loop: 2);
+0 errors in all 232 runs.
+
+**Real parallel text, served TTFT** (setup of 2d++: llama-server Q4_K_M, one request at a time, cache off).
+`results/kaggle_t4_realtext.jsonl`, `python -m trbench.eval.phase9_report realtext --file results/kaggle_t4_realtext.jsonl`.
+
+| Model | EN content | Token ratio | TTFT ratio T4 | TTFT ratio V100 (2d++) |
+|---|---|---|---|---|
+| Llama-3.1-8B | ~1K | 1.34 | 1.34 | 1.32 |
+| Llama-3.1-8B | ~4K | 1.38 | 1.42 | 1.45 |
+| Qwen2.5-7B | ~1K | 1.54 | 1.51 | 1.62 |
+| Qwen2.5-7B | ~4K | 1.60 | 1.66 | 1.68 |
+| Mistral-7B-v0.3 | ~1K | 2.08 | 2.08 | 2.20 |
+| Mistral-7B-v0.3 | ~4K | 2.19 | 2.33 | 2.46 |
+
+The token counts are identical to the V100 run (same tokenizer, same text), and served TTFT again follows
+them: Mistral-7B ~4K takes 10.4 s in Turkish against 4.5 s in English.
+
+**Closed loop, short prompts, llama.cpp** (setup of 2a, cache off). Q4_K_M and Q8_0 give the same TTFT
+ratios (within 0.04), so the gap does not depend on weight precision.
+`results/kaggle_t4_llamacpp_cold.jsonl`, `results/kaggle_t4_llamacpp_q8.jsonl`, `phase9_report closed --file …`.
+
+| Model (Q4_K_M) | TTFT ratio c = 1 / 4 / 8 | T4 tok/s EN / TR at c = 8 | V100 TTFT ratio c = 1 / 4 / 8 |
+|---|---|---|---|
+| Llama-3.1-8B | 1.26 / 1.25 / 1.20 | 83 / 82 | 1.16 / 1.12 / 1.17 |
+| Qwen2.5-7B | 1.45 / 1.42 / 1.25 | 92 / 88 | 1.25 / 1.25 / 1.22 |
+| Mistral-7B-v0.3 | 1.84 / 1.71 / 1.29 | 89 / 82 | 1.36 / 1.45 / 1.33 |
+
+**Closed loop, vLLM 0.18.1, TP 2** (fp16 and a 14B model that do not fit the V100 budget; prefix cache off).
+`results/kaggle_t4x2_vllm.jsonl`, `phase9_report closed --file results/kaggle_t4x2_vllm.jsonl`.
+
+| Model | TTFT ratio c = 1 / 4 / 8 / 16 | tok/s EN / TR at c = 16 |
+|---|---|---|
+| Qwen2.5-7B fp16 | 1.41 / 1.26 / 1.28 / 1.48 | 351 / 331 |
+| Mistral-7B-v0.3 fp16 | 1.66 / 1.78 / 1.32 / 1.90 | 346 / 305 |
+| Qwen2.5-14B AWQ-int4 | 1.32 / 1.40 / 1.41 / 1.37 | 342 / 304 |
+
+**Open loop, real ~1K documents** (setup of 2f, Mistral-7B **fp16** TP 2, 32 requests × 2 repeats, same arrival
+times for both languages). `results/kaggle_t4x2_openloop.jsonl`, `phase9_report openloop --file …`.
+
+| Arrivals (req/s) | TTFT p50 EN / TR (s) | Max waiting EN / TR | Output tok/s EN / TR | Preemptions |
+|---|---|---|---|---|
+| 0.2 | 0.5 / 1.1 | 0 / 2 | 37–58 / 37–56 | 0 |
+| 0.4 | 0.5 / 1.6 | 2 / 6 | 70–100 / 68–93 | 0 |
+| 0.8 | 4.7 / 13.9 | 11 / 16 | 130–133 / 102–104 | 0 |
+| 1.2 | 10.4 / 20.1 | 16 / 20 | 139–142 / 105–106 | 0 |
+
+- **The Turkish premium carries over.** Turkish TTFT is 1.2–1.9× English on both engines and both quantizations,
+  and on real text it tracks the token ratio as on the V100. The ratios are somewhat larger on the T4 at low
+  concurrency; with only one other GPU type we do not interpret that difference.
+- **Decode speed is again language-neutral** up to 8 requests (≤ 8% apart, except the anomaly below). At 16 requests Turkish loses 6–12% on
+  vLLM: longer prompts take more of each scheduling step.
+- **Turkish still saturates first, through a different mechanism.** With 2×16 GB there is room for every request's
+  KV cache (KV room ~101,000 tokens against ~9,600 in 2f; at most ~20% in use, no preemption), so the V100's preemption collapse does not occur. Turkish now queues
+  on prefill compute instead: at 0.4 req/s its queue peaks at 6 requests against 2, and its output throughput levels off at
+  ~105 tok/s against ~140 for English. The direction of 2f holds; the knee and the mechanism depend on the hardware.
+- **One anomaly is hardware-independent:** llama.cpp Mistral-7B at 4 requests serves Turkish at 43 tok/s against
+  67 for English (T4; V100: 48 against 74), while at 1 and 8 requests the two are close. Not investigated.
+- **Caveat on outputs:** on vLLM, Qwen2.5-7B fp16 does not stop after its answer (it continues with
+  `<tool_call>` and a new user turn) in both languages. Output length is fixed at 256 tokens, so timing is not
+  affected, but these runs say nothing about answer quality.
+
 ## 3. Quantization tax on Turkish quality (llama.cpp, CPU)
 
 550 items: parallel TR/EN reading (Belebele), knowledge (Global-MMLU,
@@ -614,6 +683,9 @@ The same tax shrinks the context window: an 8,192-token reference window holds 3
 tokens' worth of Turkish content, and prefill at the matched Turkish length takes up to 2.5× longer, while
 per-token decode slows by only 0–7%.
 
+On a second GPU type (Kaggle 2×T4, section 2g) the ratios hold: Turkish TTFT is 1.2–1.9× English on llama.cpp
+and vLLM, Q4_K_M, Q8_0, fp16 and a 14B AWQ model, and it tracks the token ratio on real text.
+
 Data-quality notes found while inspecting failures: translationese in Belebele-TR,
 meaning errors in GSM8K-TR, term errors in Global-MMLU-TR.
 
@@ -622,7 +694,9 @@ meaning errors in GSM8K-TR, term errors in Global-MMLU-TR.
 **What was measured.** 4–9B open models; quality on 550 items (242 TR/EN pairs after removing 8 translation
 errors, plus 50 Turkish-only morphology items), greedy decoding, one run per configuration, llama.cpp `b12470`.
 Serving on one shared V100 (SM70) within ~8 GB: 4-bit models, at most 8 concurrent requests (Gemma-2-9B: 2),
-closed-loop load (a new request starts when one finishes), fixed 256-token outputs.
+closed-loop load (a new request starts when one finishes), fixed 256-token outputs. A second hardware run
+(Kaggle 2×T4, not shared; section 2g) repeats the serving ratios with 3 models, Q8_0, fp16, a 14B AWQ model and up
+to 16 requests.
 
 **Observed (holds within that setup):**
 - Tokenizer tax across 13 tokenizers, and that it sets Turkish content per second on the same engine and GPU.
@@ -640,11 +714,14 @@ closed-loop load (a new request starts when one finishes), fixed 256-token outpu
   from contamination; this cannot be separated from item difficulty with the current data.
 
 **Not generalizable from these data:**
-- Absolute speeds, the engine ranking and the TTFT numbers beyond a V100 with ~8 GB.
+- Absolute speeds, the engine ranking and the TTFT numbers beyond the two setups measured (V100 with ~8 GB,
+  2×T4). The TR/EN ratios agree on both; two GPU types are still a small sample.
 - TTFT and llama.cpp throughput in the first table of 2b and TTFT in 2e (prompt caches on, repeated prompts);
   2a, 2b *Cold cache* and 2c are measured cold, and 2d uses `llama-bench`, which has no prompt cache.
-- Models above 9B, fp16/Q8 serving and high concurrency. Open-loop traffic (2f) is measured for one model
-  (Mistral-7B) and one KV budget (~9,600 tokens); the absolute saturation point does not transfer.
+- Models above 14B and more than 16 concurrent requests (fp16, Q8_0 and one 14B AWQ model only on the T4s).
+  Open-loop traffic is measured for one model (Mistral-7B) and two KV budgets (~9,600 tokens on the V100, ~101,000
+  on the T4s); Turkish saturates first on both, but the saturation point and the mechanism (preemption vs
+  prefill queueing) differ, so the absolute knee does not transfer.
 - Tail latency. Each run has 16–32 requests, so p95/p99 are close to the maximum of a run; the README reports
   TTFT as p50 only. Three repeats suffice for throughput (spread ≤ 2.4% tok/s across repeats in 2a).
 - Per-category differences: with 40–60 items per category the intervals are wide (up to ±18 points for knowledge).
