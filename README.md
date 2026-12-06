@@ -291,7 +291,8 @@ the Turkish repeats agree within 3%. With the fastest repeat per language the ra
 token ratio. No error in any run (0 / 624 requests).
 
 - **The token ratio on real text matches the FLORES tokenizer tax** (section 1): Mistral 2.08–2.19 (tax
-  2.21), Qwen 1.54–1.60 (1.62), Llama 1.34–1.38 (1.40), Trendyol 1.09–1.12 (1.10, see T8).
+  2.21), Qwen 1.54–1.60 (1.62), Llama 1.34–1.38 (1.40), Trendyol 1.09–1.12 (1.10; see
+  [CLAIMS](docs/CLAIMS.md), T8).
 - **Served TTFT follows the token ratio, and at ~4K it grows faster.** Same content, Mistral-7B: 15.8 s in
   Turkish against 6.4 s in English (2.46×, token ratio 2.19). This confirms 2d+ with real text and served
   TTFT instead of synthetic tokens and llama-bench prefill.
@@ -356,8 +357,8 @@ the fifth was stopped when the rate sweep was cut short to measure the lower rat
 - **Every pair agrees.** In all 18 paired runs (same rate, same repeat, same arrivals) Turkish p95 TTFT is
   higher than English.
 - **The absolute knee depends on the KV room.** With 8 GB of a shared GPU the room is small; on a larger GPU both
-  languages saturate later. The ratio comes from the token tax and should carry over; we have not measured it
-  elsewhere.
+  languages saturate later. The ratio comes from the token tax and should carry over; section 2g repeats it on
+  2×T4.
 
 **Short prompts** (eval prompts: 30 EN / 57 TR tokens, 48 requests × 3 repeats). The prompt difference is too
 small to matter next to 256 output tokens: TTFT p50 0.21 / 0.25 s at 0.2 req/s, both saturate between 0.4 and
